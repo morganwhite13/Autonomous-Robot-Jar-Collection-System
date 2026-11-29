@@ -36,7 +36,7 @@ This repository holds **two versions side by side**:
 
 | | v1 (before) | v2 (after) |
 |---|---|---|
-| **Whole mission in Webots** (real physics) | **0 of 5 jars delivered**. It aims at the floor and walls (its green test counts them), closes its gripper on nothing four times and counts each as a delivery, then gets stuck against a wall from 1204 s until the run is stopped | **All 5 delivered in 738 s** (12.3 min), with no stalls, timeouts or failed searches |
+| **Whole mission in Webots** (real physics) | **0 of 5 jars delivered**. It aims at the floor and walls (its green test counts them), closes its gripper on nothing four times and counts each as a delivery, then gets stuck against a wall from 1204 s until the run is stopped | **All 5 delivered in 812 s** (13.5 min), with no stalls, timeouts or failed searches |
 | **18 shuffled Webots worlds** (jars moved, start nudged) | **0 of 90 jars**, while claiming 47; stuck for good in 17 of 18 | **90 of 90**, in 743-803 s. Jars tipped over in the gripper 9 times, down from 45 before v2 ramped its wheels up gently while carrying |
 | 6 of those worlds with every cardboard box moved too | 0 of 30 jars; stuck for good in 5 of 6 | **29 of 30**, in 743-790 s; one jar tipped over and fell out just short of the drop-off |
 | Whole mission on the robot model | Never finishes on any of 20 robot variants (at most 2 of 5 jars delivered): it gets stuck turning back and forth, or drifts into a wooden box and pushes against it | Delivers all 5 on all 20 variants, in 748-843 s |
@@ -59,9 +59,9 @@ The Webots rows come from running both controllers headless in Webots R2025a, wi
 
 ### In Webots
 
-![Animated replay at 30x speed of both controllers in Webots: v1 makes four empty trips to the drop-off and ends pinned against a wall; v2 delivers all five jars in 738 s](docs/images/webots-replay.svg)
+![Animated replay at 30x speed of both controllers in Webots: v1 makes four empty trips to the drop-off and ends pinned against a wall; v2 delivers all five jars in 812 s](docs/images/webots-replay.svg)
 
-v1 (orange) turns towards the floor and walls and makes four trips to the drop-off with an empty gripper. After a failed search it heads off along the route meant for the drop-off end, and ends up pressed against the wall at the far end of the jar bay. v2 (blue) clears the boxes, then makes five round trips and delivers every jar in 738 s. On v1's hand-tuned routes it takes 827 s. Getting there took fixes that only real physics could show, such as turning gently and carrying the jar low so it stays in the gripper ([bugs 11-14](docs/BEFORE_AND_AFTER.md#11-full-speed-turns-threw-the-jar-out-of-the-gripper-found-in-webots)).
+v1 (orange) turns towards the floor and walls and makes four trips to the drop-off with an empty gripper. After a failed search it heads off along the route meant for the drop-off end, and ends up pressed against the wall at the far end of the jar bay. v2 (blue) clears the boxes, then makes five round trips and delivers every jar in 812 s. On v1's hand-tuned routes it takes 850 s. Getting there took fixes that only real physics could show, such as turning gently, carrying the jar low and ramping the wheels up gently so it stays upright in the gripper ([bugs 11-14](docs/BEFORE_AND_AFTER.md#11-full-speed-turns-threw-the-jar-out-of-the-gripper-found-in-webots), [bug 20](docs/BEFORE_AND_AFTER.md#20-a-carried-jar-tipped-over-when-a-leg-started-at-full-speed-found-in-webots)).
 
 <details>
 <summary>v2 seen from above (GIF)</summary>
