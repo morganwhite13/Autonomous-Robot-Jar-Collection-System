@@ -47,6 +47,22 @@ final class Config {
    * straight at full speed and stopping hard both keep it too. Set to MAX_SPEED for v1 behaviour.
    */
   static final double CARRY_TURN_SPEED = MAX_SPEED / 3;
+  /**
+   * new: top wheel speed on straight legs while carrying a jar. MAX_SPEED (v1's) keeps the carry
+   * as fast as before; jars rock in the fingers at that speed, which Webots runs can test by
+   * setting this lower (tools/run-in-webots.sh --set).
+   */
+  static final double CARRY_DRIVE_SPEED = MAX_SPEED;
+  /**
+   * new: how fast wheel speeds may change on straight legs while carrying a jar (rad/s per
+   * second): it speeds up gradually from a standstill and slows down before the waypoint. 0, the
+   * default, changes speed at once, like v1.
+   */
+  static final double CARRY_ACCELERATION = 0;
+  /** The slowest a leg with an acceleration limit creeps in to its waypoint (rad/s). */
+  static final double ARRIVAL_MIN_SPEED = 0.5;
+  /** The Pioneer 3-DX's wheel radius (Pioneer3dx proto), to turn wheel speeds into distances. */
+  static final double WHEEL_RADIUS_CM = 9.75;
   /** new: abandon a turn that hasn't converged after this many steps (v1 could loop forever). */
   static final int TURN_TIMEOUT_STEPS = 400;
 

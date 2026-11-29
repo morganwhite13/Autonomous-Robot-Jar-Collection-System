@@ -164,7 +164,8 @@ final class Mission {
     for (int pickUps = 0; ; pickUps++) {
       JarHandler.GripWatch holding = jars.gripWatch();
       Navigator.Travel carry = new Navigator.Travel().watchAhead(options.sonarWatch)
-          .turnSpeed(Config.CARRY_TURN_SPEED).detours(true).keepGoingWhile(holding);
+          .turnSpeed(Config.CARRY_TURN_SPEED).driveSpeed(Config.CARRY_DRIVE_SPEED)
+          .acceleration(Config.CARRY_ACCELERATION).detours(true).keepGoingWhile(holding);
       boolean carried = nav.drive(route, carry) != Navigator.RouteResult.ABORTED;
       boolean delivered = false;
       if (carried) {

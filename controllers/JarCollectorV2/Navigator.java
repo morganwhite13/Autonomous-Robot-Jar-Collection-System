@@ -36,6 +36,8 @@ final class Navigator {
   static final class Travel {
     private boolean watchAhead;
     private double turnSpeed = Config.MAX_SPEED;
+    private double driveSpeed = Config.MAX_SPEED;
+    private double acceleration;
     private boolean detours;
     private BooleanSupplier keepGoing = ALWAYS;
 
@@ -47,6 +49,21 @@ final class Navigator {
 
     Travel turnSpeed(double radPerS) {
       turnSpeed = radPerS;
+      return this;
+    }
+
+    /** Top wheel speed on straight legs (rad/s). */
+    Travel driveSpeed(double radPerS) {
+      driveSpeed = radPerS;
+      return this;
+    }
+
+    /**
+     * Limit how fast the wheel speed changes on straight legs (rad/s per second), speeding up from
+     * a standstill and slowing down before the waypoint; 0 for no limit.
+     */
+    Travel acceleration(double radPerS2) {
+      acceleration = radPerS2;
       return this;
     }
 
@@ -297,7 +314,7 @@ final class Navigator {
         && !travel.keepGoing.getAsBoolean()) {
       return DriveResult.ABORTED;
     }
-    return driveTo(target, travel.watchAhead, travel.keepGoing);
+    return driveTo(target, travel);
   }
 
   /**
@@ -347,10 +364,14 @@ final class Navigator {
 
   /** As {@link #driveTo(Vec2)}; with {@code watchAhead}, also slows down and stops for echoes. */
   DriveResult driveTo(Vec2 target, boolean watchAhead) {
-    return driveTo(target, watchAhead, ALWAYS);
+    return driveTo(target, new Travel().watchAhead(watchAhead));
   }
 
-  private DriveResult driveTo(Vec2 target, boolean watchAhead, BooleanSupplier keepGoing) {
+  private DriveResult driveTo(Vec2 target, Travel travel) {
+    boolean watchAhead = travel.watchAhead;
+    BooleanSupplier keepGoing = travel.keepGoing;
+    double dt = robot.timeStepMs() / 1000.0;
+    double lastSpeed = 0;
     Vec2 start = robot.positionCm();
     double length = start.distanceTo(target);
     int timeout = Math.max(Config.DRIVE_TIMEOUT_MIN_STEPS,
@@ -375,7 +396,16 @@ final class Navigator {
         correction = clamp(error * Config.HEADING_HOLD_GAIN,
             -Config.HEADING_HOLD_MAX_CORRECTION, Config.HEADING_HOLD_MAX_CORRECTION);
       }
-      double speed = Config.MAX_SPEED;
+      double speed = travel.driveSpeed;
+      if (travel.acceleration > 0) {
+        // Speed up by at most the limit each step, and no faster than lets the robot slow down
+        // at the same rate by the end of the leg (v^2 = 2 a d, in wheel terms).
+        double remaining = Math.max(0, length - here.distanceTo(start));
+        double stoppable = Math.sqrt(2 * travel.acceleration * remaining / Config.WHEEL_RADIUS_CM);
+        speed = Math.min(speed, Math.min(lastSpeed + travel.acceleration * dt,
+            Math.max(stoppable, Config.ARRIVAL_MIN_SPEED)));
+      }
+      lastSpeed = speed;
       if (watchAhead) {
         double ahead = robot.frontObstacleCm();
         if (ahead < here.distanceTo(target)) { // something is in the way before the waypoint

@@ -444,4 +444,47 @@ class NavigatorTest {
     assertTrue(nav.passesRememberedBlocker(Vec2.of(left + 5, top + 20),
         Vec2.of(left + 5, top + 18)));
   }
+
+  @Test
+  void anAccelerationLimitRampsTheSpeedUpAndDownAndStillArrives() {
+    // A wrapper that records the wheel speed commanded on each step.
+    List<Double> speeds = new java.util.ArrayList<>();
+    KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
+    RobotPlatform robot = new RobotPlatform() {
+      public void step() { model.step(); }
+      public long elapsedMs() { return model.elapsedMs(); }
+      public int timeStepMs() { return model.timeStepMs(); }
+      public void drive(double l, double r) { speeds.add((l + r) / 2); model.drive(l, r); }
+      public double headingDeg() { return model.headingDeg(); }
+      public Vec2 positionCm() { return model.positionCm(); }
+      public RgbImage captureImage() { return model.captureImage(); }
+      public void setFingers(double p) { model.setFingers(p); }
+      public void setLift(double p) { model.setLift(p); }
+      public boolean jarTouched() { return model.jarTouched(); }
+      public double gripEffort() { return model.gripEffort(); }
+      public double frontObstacleCm() { return model.frontObstacleCm(); }
+    };
+    Navigator nav = new Navigator(robot, new MissionStats(model::elapsedMs));
+    double accel = 8; // rad/s per second
+    assertEquals(Navigator.DriveResult.ARRIVED, nav.goTo(Vec2.of(300, 0),
+        new Navigator.Travel().driveSpeed(4).acceleration(accel)));
+    assertTrue(model.positionCm().distanceTo(Vec2.of(300, 0)) < 3, String.valueOf(model.positionCm()));
+    double dt = model.timeStepMs() / 1000.0;
+    while (speeds.get(0) == 0) {
+      speeds.remove(0); // the turn found it already facing the waypoint and stopped
+    }
+    assertEquals(accel * dt, speeds.get(0), 1e-9, "the first step speeds up by one step's worth");
+    double top = 0;
+    for (int i = 1; i < speeds.size(); i++) {
+      if (speeds.get(i) > 0) {
+        assertTrue(speeds.get(i) - Math.max(0, speeds.get(i - 1)) <= accel * dt + 1e-9,
+            "step " + i + " jumped from " + speeds.get(i - 1) + " to " + speeds.get(i));
+      }
+      top = Math.max(top, speeds.get(i));
+    }
+    assertEquals(4, top, 1e-9);
+    // Just before the end it is crawling in, not driving at full speed.
+    double last = speeds.get(speeds.size() - 2);
+    assertTrue(last < 1.5, "speed just before arriving: " + last);
+  }
 }
