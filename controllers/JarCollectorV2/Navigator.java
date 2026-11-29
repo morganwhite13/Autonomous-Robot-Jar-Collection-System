@@ -38,6 +38,7 @@ final class Navigator {
     private double turnSpeed = Config.MAX_SPEED;
     private double driveSpeed = Config.MAX_SPEED;
     private double acceleration;
+    private double turnAcceleration;
     private boolean detours;
     private BooleanSupplier keepGoing = ALWAYS;
 
@@ -64,6 +65,15 @@ final class Navigator {
      */
     Travel acceleration(double radPerS2) {
       acceleration = radPerS2;
+      return this;
+    }
+
+    /**
+     * Limit how fast the wheel speed builds up at the start of each turn (rad/s per second); 0 for
+     * no limit.
+     */
+    Travel turnAcceleration(double radPerS2) {
+      turnAcceleration = radPerS2;
       return this;
     }
 
@@ -310,8 +320,8 @@ final class Navigator {
     if (here.distanceTo(target) < 1.0) {
       return DriveResult.ARRIVED;
     }
-    if (!turnTo(here.bearingTo(target), travel.turnSpeed, travel.keepGoing)
-        && !travel.keepGoing.getAsBoolean()) {
+    if (!turnTo(here.bearingTo(target), travel.turnSpeed, travel.turnAcceleration,
+        travel.keepGoing) && !travel.keepGoing.getAsBoolean()) {
       return DriveResult.ABORTED;
     }
     return driveTo(target, travel);
@@ -322,12 +332,18 @@ final class Navigator {
    * slow-down inside {@link Config#TURN_SLOWDOWN_DEG}. Returns false on timeout.
    */
   boolean turnTo(double targetDeg, double maxSpeed) {
-    return turnTo(targetDeg, maxSpeed, ALWAYS);
+    return turnTo(targetDeg, maxSpeed, 0, ALWAYS);
   }
 
-  /** As {@link #turnTo(double, double)}; stops and returns false as soon as keepGoing fails. */
-  private boolean turnTo(double targetDeg, double maxSpeed, BooleanSupplier keepGoing) {
+  /**
+   * As {@link #turnTo(double, double)}, building the speed up at {@code acceleration} (rad/s per
+   * second, 0 for at once); stops and returns false as soon as keepGoing fails.
+   */
+  private boolean turnTo(double targetDeg, double maxSpeed, double acceleration,
+      BooleanSupplier keepGoing) {
     double minSpeed = Math.min(Config.TURN_MIN_SPEED, maxSpeed);
+    double dt = robot.timeStepMs() / 1000.0;
+    double lastSpeed = 0;
     for (int i = 0; i < Config.TURN_TIMEOUT_STEPS; i++) {
       if (!keepGoing.getAsBoolean()) {
         robot.stop();
@@ -340,6 +356,10 @@ final class Navigator {
       }
       double speed =
           clamp(maxSpeed * Math.abs(error) / Config.TURN_SLOWDOWN_DEG, minSpeed, maxSpeed);
+      if (acceleration > 0) {
+        speed = Math.min(speed, lastSpeed + acceleration * dt);
+      }
+      lastSpeed = speed;
       if (error > 0) {
         robot.drive(-speed, speed); // counter-clockwise (left)
       } else {

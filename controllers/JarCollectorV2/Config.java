@@ -59,6 +59,12 @@ final class Config {
    * default, changes speed at once, like v1.
    */
   static final double CARRY_ACCELERATION = 0;
+  /**
+   * new: how fast wheel speeds may build up at the start of a route turn while carrying a jar
+   * (rad/s per second); the end of a turn already slows down inside TURN_SLOWDOWN_DEG. 0, the
+   * default, starts the turn at CARRY_TURN_SPEED at once.
+   */
+  static final double CARRY_TURN_ACCELERATION = 0;
   /** The slowest a leg with an acceleration limit creeps in to its waypoint (rad/s). */
   static final double ARRIVAL_MIN_SPEED = 0.5;
   /** The Pioneer 3-DX's wheel radius (Pioneer3dx proto), to turn wheel speeds into distances. */

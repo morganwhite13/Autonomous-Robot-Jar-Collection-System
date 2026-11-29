@@ -445,16 +445,13 @@ class NavigatorTest {
         Vec2.of(left + 5, top + 18)));
   }
 
-  @Test
-  void anAccelerationLimitRampsTheSpeedUpAndDownAndStillArrives() {
-    // A wrapper that records the wheel speed commanded on each step.
-    List<Double> speeds = new java.util.ArrayList<>();
-    KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
-    RobotPlatform robot = new RobotPlatform() {
+  /** Passes everything to {@code model}, recording each step's wheel commands as {left, right}. */
+  private static RobotPlatform recording(KinematicRobot model, List<double[]> wheels) {
+    return new RobotPlatform() {
       public void step() { model.step(); }
       public long elapsedMs() { return model.elapsedMs(); }
       public int timeStepMs() { return model.timeStepMs(); }
-      public void drive(double l, double r) { speeds.add((l + r) / 2); model.drive(l, r); }
+      public void drive(double l, double r) { wheels.add(new double[] {l, r}); model.drive(l, r); }
       public double headingDeg() { return model.headingDeg(); }
       public Vec2 positionCm() { return model.positionCm(); }
       public RgbImage captureImage() { return model.captureImage(); }
@@ -464,11 +461,63 @@ class NavigatorTest {
       public double gripEffort() { return model.gripEffort(); }
       public double frontObstacleCm() { return model.frontObstacleCm(); }
     };
-    Navigator nav = new Navigator(robot, new MissionStats(model::elapsedMs));
+  }
+
+  /** The turning speed of each recorded turn step, ignoring stops and straight driving. */
+  private static List<Double> turnSpeeds(List<double[]> wheels) {
+    List<Double> speeds = new java.util.ArrayList<>();
+    for (double[] w : wheels) {
+      if (w[0] == -w[1] && w[1] != 0) {
+        speeds.add(Math.abs(w[1]));
+      }
+    }
+    return speeds;
+  }
+
+  @Test
+  void aTurnAccelerationLimitBuildsTheTurnUpGradually() {
+    double accel = 4; // rad/s per second
+    for (boolean limited : new boolean[] {false, true}) {
+      List<double[]> wheels = new java.util.ArrayList<>();
+      KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
+      Navigator nav = new Navigator(recording(model, wheels), new MissionStats(model::elapsedMs));
+      Navigator.Travel travel = new Navigator.Travel().turnSpeed(2);
+      if (limited) {
+        travel.turnAcceleration(accel);
+      }
+      // The waypoint is behind the robot, so it turns round first.
+      assertEquals(Navigator.DriveResult.ARRIVED, nav.goTo(Vec2.of(-100, 1), travel));
+      assertTrue(model.positionCm().distanceTo(Vec2.of(-100, 1)) < 3,
+          String.valueOf(model.positionCm()));
+      List<Double> speeds = turnSpeeds(wheels);
+      double dt = model.timeStepMs() / 1000.0;
+      double top = speeds.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+      assertEquals(2, top, 1e-9, "turns at the capped speed in the middle");
+      if (!limited) {
+        assertEquals(2, speeds.get(0), 1e-9, "without a limit the turn starts at full speed");
+        continue;
+      }
+      assertEquals(accel * dt, speeds.get(0), 1e-9, "the first step turns at one step's worth");
+      for (int i = 1; i < speeds.size(); i++) {
+        assertTrue(speeds.get(i) - speeds.get(i - 1) <= accel * dt + 1e-9,
+            "step " + i + " jumped from " + speeds.get(i - 1) + " to " + speeds.get(i));
+      }
+    }
+  }
+
+  @Test
+  void anAccelerationLimitRampsTheSpeedUpAndDownAndStillArrives() {
+    List<double[]> wheels = new java.util.ArrayList<>();
+    KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
+    Navigator nav = new Navigator(recording(model, wheels), new MissionStats(model::elapsedMs));
     double accel = 8; // rad/s per second
     assertEquals(Navigator.DriveResult.ARRIVED, nav.goTo(Vec2.of(300, 0),
         new Navigator.Travel().driveSpeed(4).acceleration(accel)));
     assertTrue(model.positionCm().distanceTo(Vec2.of(300, 0)) < 3, String.valueOf(model.positionCm()));
+    List<Double> speeds = new java.util.ArrayList<>();
+    for (double[] w : wheels) {
+      speeds.add((w[0] + w[1]) / 2);
+    }
     double dt = model.timeStepMs() / 1000.0;
     while (speeds.get(0) == 0) {
       speeds.remove(0); // the turn found it already facing the waypoint and stopped
