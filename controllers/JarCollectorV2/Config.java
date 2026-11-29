@@ -55,16 +55,19 @@ final class Config {
   static final double CARRY_DRIVE_SPEED = MAX_SPEED;
   /**
    * new: how fast wheel speeds may build up on straight legs while carrying a jar (rad/s per
-   * second), so a leg starts gradually instead of jumping to full speed. Legs still end with a
-   * hard stop, which doesn't tip jars. 0, the default, starts at full speed at once, like v1.
+   * second): from a standstill to MAX_SPEED in about 0.6 s instead of in one step. Legs still end
+   * with a hard stop, which in Webots never tipped a jar. In Webots, about half the times a
+   * carried jar tipped over came as a leg started at full speed right after a turn, while the jar
+   * was still swinging. With this and CARRY_TURN_ACCELERATION, jars tipped 11 times instead of 54
+   * across 24 shuffled worlds, for about 30 s more per mission. 0 starts at full speed, like v1.
    */
-  static final double CARRY_ACCELERATION = 0;
+  static final double CARRY_ACCELERATION = 8;
   /**
    * new: how fast wheel speeds may build up at the start of a route turn while carrying a jar
-   * (rad/s per second); the end of a turn already slows down inside TURN_SLOWDOWN_DEG. 0, the
-   * default, starts the turn at CARRY_TURN_SPEED at once.
+   * (rad/s per second): up to CARRY_TURN_SPEED in about 0.4 s. The end of a turn already slows
+   * down inside TURN_SLOWDOWN_DEG. 0 starts the turn at CARRY_TURN_SPEED at once.
    */
-  static final double CARRY_TURN_ACCELERATION = 0;
+  static final double CARRY_TURN_ACCELERATION = 4;
   /** new: abandon a turn that hasn't converged after this many steps (v1 could loop forever). */
   static final int TURN_TIMEOUT_STEPS = 400;
 

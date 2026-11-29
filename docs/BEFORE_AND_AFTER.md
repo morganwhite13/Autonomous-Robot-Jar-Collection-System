@@ -179,7 +179,7 @@ v2 didn't work in Webots on the first try. Getting it there found these problems
 | Mission when no jar can be found | retries forever | stops after 3 failed searches with a report |
 | A jar slips out of the gripper on the first grab | reports success, holding nothing | holding the jar after 2 grabs (grab check) |
 | 30 cm box in the middle of a straight 3 m leg | hits it at 49 cm/s and keeps pushing | never touches it: the sonar watch stops 24 cm short (without the watch: hits it at 49 cm/s, stall detected after 3.8 s) |
-| Whole mission (walls and wooden boxes solid) | **0/5 jars, never finishes**: stuck from 20 s turning on the 5th leg of the box-clearing route | 5/5 jars, 732 s simulated, 0 stalls |
+| Whole mission (walls and wooden boxes solid) | **0/5 jars, never finishes**: stuck from 20 s turning on the 5th leg of the box-clearing route | 5/5 jars, 753 s simulated, 0 stalls |
 
 **With motor lag and wheel slip.** The model is ideal, so the benchmark repeats the checks with every wheel command applied 64 ms late and turns reaching only 70% of their ideal rate. Neither version was tuned for these values.
 
@@ -188,8 +188,8 @@ v2 didn't work in Webots on the first try. Getting it there found these problems
 | Turn-in-place finishes | 100% | 100% |
 | Rotation actually covered by the "360°" jar scan | **188°** | 371° |
 | 530 cm leg started 2.9° off: distance from the waypoint at the end | 26.8 cm | 0.6 cm |
-| Whole mission (walls and wooden boxes solid) | **0/5 jars, never finishes**: from 47 s, pushes against a wooden box on the box-clearing route | 5/5 jars, 788 s simulated, 0 stalls |
-| Whole mission on 20 robot variants (motor lag 0-3 steps x turn rate 60-100%) | **finishes 0 of 20**; at most 2 jars delivered | finishes 20 of 20, in 728-822 s |
+| Whole mission (walls and wooden boxes solid) | **0/5 jars, never finishes**: from 47 s, pushes against a wooden box on the box-clearing route | 5/5 jars, 807 s simulated, 0 stalls |
+| Whole mission on 20 robot variants (motor lag 0-3 steps x turn rate 60-100%) | **finishes 0 of 20**; at most 2 jars delivered | finishes 20 of 20, in 748-843 s |
 
 **The whole-mission rows** run a line-for-line port of v1's `main` loop and everything it calls ([`tests/LegacyV1Mission.java`](../tests/LegacyV1Mission.java)) against the real v2 classes, from the world's start pose. Walls and wooden boxes are solid, and the cardboard boxes are left out because the model can't push them. v1 fails in two different ways:
 - **On the ideal model it never gets past the box-clearing route** ([bug 4](#4-turns-could-bounce-around-the-target-heading)). v1 turns at full speed, about 5.4° per step, but stops only when its whole-degree compass reading is strictly within 3 of the target. That window is about 5° wide, narrower than one step, so a turn can step back and forth over it forever. On the 5th leg, which heads for 0°, the window is only 4°, because the check doesn't wrap around 0/360, and that's where it happens.
@@ -198,9 +198,9 @@ v2 didn't work in Webots on the first try. Getting it there found these problems
 
 The model is kinder to v1 than Webots was, in two ways. Its camera only draws jars, while in Webots v1's loose green test also counted the floor and walls and aimed it away from every jar ([bug 9](#9-dark-grey-and-brown-pixels-counted-as-jar-green)). And on the model a blocked robot stays put. In Webots, contact pushed v1 far enough to finish the box-clearing route, and it got stuck later instead (see [Measured in Webots](#measured-in-webots)).
 
-![Animated replay of v1 and v2 running the whole mission with motor lag and wheel slip: v1 drifts off its route while clearing boxes and pushes against a wooden box from 47 s; v2 delivers all five in 788 s](images/mission-replay.svg)
+![Animated replay of v1 and v2 running the whole mission with motor lag and wheel slip: v1 drifts off its route while clearing boxes and pushes against a wooden box from 47 s; v2 delivers all five in 807 s](images/mission-replay.svg)
 
-`LegacyBehaviourTest` pins both results. v2's model times are for its default A*-planned routes; on v1's hand-tuned routes the ideal mission takes 822 s. The model can't throw a jar unless told to, but Webots showed that full-speed turns do ([bug 11](#11-full-speed-turns-threw-the-jar-out-of-the-gripper-found-in-webots)).
+`LegacyBehaviourTest` pins both results. v2's model times are for its default A*-planned routes; on v1's hand-tuned routes the ideal mission takes 845 s. The model can't throw a jar unless told to, but Webots showed that full-speed turns do ([bug 11](#11-full-speed-turns-threw-the-jar-out-of-the-gripper-found-in-webots)).
 
 The full generated tables are in [`benchmark-results.md`](benchmark-results.md). Regenerate them with `tools/run-tests.sh`.
 
