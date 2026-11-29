@@ -247,6 +247,8 @@ class WebotsToolsTest {
   void sweepReportCountsWorldsWhereEveryJarWasDelivered() throws Exception {
     writeRun("v2", "jars=5\ndelivered=5\ndeliveryTimesS=100,800.00\nsimTimeS=802\n",
         "Jars remaining: 4\nJars remaining: 3\nJars remaining: 2\nJars remaining: 1\nJars remaining: 0\n");
+    Files.write(tmp.resolve("v2").resolve("jar-paths.csv"),
+        "t,jar,x,y,upright\n".getBytes(StandardCharsets.UTF_8));
     WebotsReport.Run full = WebotsReport.load(tmp.resolve("v2"), "v2");
     writeRun("v1", "jars=5\ndelivered=0\nsimTimeS=1500\ntimeLimitHit=true\n", "Jars remaining: 4\n");
     WebotsReport.Run none = WebotsReport.load(tmp.resolve("v1"), "v1");
@@ -258,5 +260,25 @@ class WebotsToolsTest {
     assertTrue(md.contains("| Mission time when all 5 were delivered (median, range) | - | 800 s (800-800 s) |"), md);
     assertTrue(md.contains("| 1 | 0/5 (claimed 1) | 5/5, 800 s |"), md);
     assertTrue(md.contains("| 2 | 0/5 (claimed 1) | not run |"), md);
+    assertTrue(md.contains("| Times a jar tipped past 25 degrees next to the robot | not recorded | 0 |"),
+        md);
+  }
+
+  @Test
+  void tipsCountJarsThatTiltNextToTheRobotOncePerTilt() throws Exception {
+    writeRun("v2", "jars=5\ndelivered=5\n", ""); // the robot goes from (0, 0) at 0 s to (60, 80) at 1 s
+    Files.write(tmp.resolve("v2").resolve("jar-paths.csv"), String.join("\n",
+        "t,jar,x,y,upright",
+        "0.10,0,10,0,true",
+        "0.20,2,0,5,false", // tilts next to the robot...
+        "0.30,2,0,8,false", // ...and stays tilted: one tip
+        "0.40,0,12,0,false", // tips next to the robot
+        "0.60,0,40,60,true", // rights itself
+        "0.90,1,300,300,false", // tips 2.4 m from the robot: not counted
+        "1.00,0,60,90,false", // tips again
+        "").getBytes(StandardCharsets.UTF_8));
+    assertEquals(3, WebotsReport.load(tmp.resolve("v2"), "v2").tipsNearRobot());
+    Files.delete(tmp.resolve("v2").resolve("jar-paths.csv"));
+    assertEquals(-1, WebotsReport.load(tmp.resolve("v2"), "v2").tipsNearRobot());
   }
 }

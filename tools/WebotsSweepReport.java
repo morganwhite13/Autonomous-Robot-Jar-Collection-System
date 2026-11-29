@@ -131,6 +131,8 @@ public class WebotsSweepReport {
       long stuck = list.stream().filter(r -> !Double.isNaN(r.stuckFromS())).count();
       return Long.toString(stuck);
     });
+    summaryRow(md, versions, runs, "Times a jar tipped past 25 degrees next to the robot",
+        WebotsSweepReport::tips);
 
     md.append("\n## Each world\n\nJars delivered (and, when different, how many the controller "
         + "claimed), then the time the last one was delivered.\n\n| Seed |");
@@ -169,6 +171,18 @@ public class WebotsSweepReport {
       md.append(' ').append(list.isEmpty() ? "-" : summary.of(list)).append(" |");
     }
     md.append('\n');
+  }
+
+  /** The runs' {@link WebotsReport.Run#tipsNearRobot()} added up. */
+  static String tips(List<WebotsReport.Run> runs) {
+    long tips = 0;
+    for (WebotsReport.Run r : runs) {
+      if (r.tipsNearRobot() < 0) {
+        return "not recorded";
+      }
+      tips += r.tipsNearRobot();
+    }
+    return Long.toString(tips);
   }
 
   static String cell(WebotsReport.Run r) {
