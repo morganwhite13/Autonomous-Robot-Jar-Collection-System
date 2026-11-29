@@ -131,9 +131,9 @@
 <line x1="30" y1="1330" x2="120" y2="1330" stroke="#d9480f" stroke-width="8" stroke-dasharray="none"/>
 <text x="140" y="1342" font-size="34" fill="#212529">Phase 1: box-clearing path (v1 = v2)</text>
 <line x1="30" y1="1378" x2="120" y2="1378" stroke="#1c7ed6" stroke-width="8" stroke-dasharray="none"/>
-<text x="140" y="1390" font-size="34" fill="#212529">Carry jar to drop-off (v1 = v2)</text>
+<text x="140" y="1390" font-size="34" fill="#212529">Carry jar to drop-off (v1's waypoints)</text>
 <line x1="30" y1="1426" x2="120" y2="1426" stroke="#7048e8" stroke-width="8" stroke-dasharray="18 12"/>
-<text x="140" y="1438" font-size="34" fill="#212529">Return from drop-off (v1 = v2)</text>
+<text x="140" y="1438" font-size="34" fill="#212529">Return from drop-off (v1's waypoints)</text>
 <line x1="30" y1="1474" x2="120" y2="1474" stroke="#e03131" stroke-width="8" stroke-dasharray="6 14"/>
 <text x="140" y="1486" font-size="34" fill="#212529">v1 only: route taken after a failed search</text>
 <rect x="1060" y="1317" width="40" height="26" fill="#495057"/>

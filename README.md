@@ -81,12 +81,12 @@ A replay at 30x speed, on the robot model with motor lag and wheel slip. v1 neve
 
 ![Mission map: walls, static wooden boxes, pushable cardboard boxes, jars, and the waypoint routes](docs/images/mission-map.svg)
 
-*Generated from the world file and the controller's waypoints by [`tools/MapRenderer.java`](tools/MapRenderer.java). The unused southern half of the arena is cropped.*
+*Generated from the world file and the controller's waypoints by [`tools/MapRenderer.java`](tools/MapRenderer.java). The unused southern half of the arena is cropped. The carry and return routes drawn are v1's; v2 follows shorter A*-planned ones ([route planner](docs/route-planner.md)).*
 
 1. **Clear the path**: follow a 15-waypoint route from the start, pushing cardboard boxes aside, and end at the search point outside the jar bay.
 2. **Search**: rotate a full turn, scoring each camera frame by how many jar-green pixels it contains, with a bonus when they're in the centre third. Turn to the best heading.
 3. **Approach and grab**: creep forward, steering towards whichever third of the image is clearly greenest, until the front bumper is pressed. Then close the gripper and lift.
-4. **Deliver**: follow a 10-waypoint route to the drop-off lane, line up with that jar's pad (one per jar, 30 cm apart), release, back out.
+4. **Deliver**: follow a route to the drop-off lane (v1: 10 hand-tuned waypoints; v2: an A*-planned route about 14% shorter), line up with that jar's pad (one per jar, 30 cm apart), release, back out.
 5. **Repeat** from the drop-off for the remaining jars.
 
 ---

@@ -192,10 +192,10 @@ class WebotsToolsTest {
         WorldShuffle.Box b = v.boxes.get(i);
         WorldFile.Obstacle original = cardboard.get(i);
         assertTrue(b.center.distanceTo(original.center) <= WorldShuffle.BOX_SHIFT_CM + 1e-9);
-        double turned = Math.toDegrees(Math.abs(Angles.delta(
+        double turned = Math.abs(Angles.delta(
             Math.toDegrees(Math.atan2(original.corners[1].y - original.corners[0].y,
                 original.corners[1].x - original.corners[0].x)),
-            Math.toDegrees(b.yaw))));
+            Math.toDegrees(b.yaw)));
         assertTrue(turned <= WorldShuffle.BOX_TURN_DEG + 1e-6, "seed " + seed + ": " + turned);
         if (b.center.distanceTo(original.center) > 0.5) {
           moved++;
