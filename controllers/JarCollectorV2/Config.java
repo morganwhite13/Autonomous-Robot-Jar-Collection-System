@@ -222,10 +222,11 @@ final class Config {
   static final int BACKUP_AFTER_DROP_STEPS = 40;
   /**
    * new: a dropped jar that wasn't found straight away (in Webots one tipped over and rolled 2.4 m)
-   * is looked for again once the jar bay is empty: v2 follows the carry route to this far from
-   * where it was lost and looks round there.
+   * is looked for again once the jar bay is empty: v2 follows the carry route to this close to
+   * where it was lost and looks round there. In Webots, looking from 1 m short of the spot left
+   * the jar, which had come to rest 1.1 m from it on the far side, out of sight.
    */
-  static final double LOOK_FOR_LOST_JAR_FROM_CM = 100;
+  static final double LOOK_FOR_LOST_JAR_FROM_CM = 25;
   // ------------------------------------------------------------------ detours (new)
   /**
    * new: when a leg of a travel route stalls (not the box-clearing route, which is meant to push
