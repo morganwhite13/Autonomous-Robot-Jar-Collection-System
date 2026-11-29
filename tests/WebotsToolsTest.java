@@ -176,6 +176,74 @@ class WebotsToolsTest {
   }
 
   @Test
+  void shuffledBoxesMoveALittleWithoutTouchingAnythingAndLeaveTheJarsAlone() throws Exception {
+    WorldFile world = WorldFile.read(Path.of("worlds/ProjectWorld2025.wbt"));
+    List<WorldFile.Obstacle> cardboard = world.ofKind(WorldFile.Kind.CARDBOARD_BOX);
+    int moved = 0;
+    for (long seed = 1; seed <= 25; seed++) {
+      WorldShuffle.Variant plain = WorldShuffle.variant(world, seed);
+      WorldShuffle.Variant v = WorldShuffle.variant(world, seed, true);
+      // Same jars and start as without --boxes, so a seed's other changes stay comparable.
+      assertEquals(plain.jars, v.jars, "seed " + seed);
+      assertEquals(plain.start, v.start, "seed " + seed);
+      assertEquals(List.of(), plain.boxes);
+      assertEquals(cardboard.size(), v.boxes.size());
+      for (int i = 0; i < v.boxes.size(); i++) {
+        WorldShuffle.Box b = v.boxes.get(i);
+        WorldFile.Obstacle original = cardboard.get(i);
+        assertTrue(b.center.distanceTo(original.center) <= WorldShuffle.BOX_SHIFT_CM + 1e-9);
+        double turned = Math.toDegrees(Math.abs(Angles.delta(
+            Math.toDegrees(Math.atan2(original.corners[1].y - original.corners[0].y,
+                original.corners[1].x - original.corners[0].x)),
+            Math.toDegrees(b.yaw))));
+        assertTrue(turned <= WorldShuffle.BOX_TURN_DEG + 1e-6, "seed " + seed + ": " + turned);
+        if (b.center.distanceTo(original.center) > 0.5) {
+          moved++;
+        }
+        for (WorldFile.Obstacle o : world.obstacles) {
+          if (o.kind != WorldFile.Kind.CARDBOARD_BOX && o.kind != WorldFile.Kind.HONEY_JAR) {
+            assertTrue(WorldShuffle.gap(b.corners, o.corners) >= WorldShuffle.BOX_GAP_CM,
+                "seed " + seed + " box " + i + " touches " + o.name);
+          }
+        }
+        for (int k = 0; k < i; k++) {
+          assertTrue(WorldShuffle.gap(b.corners, v.boxes.get(k).corners) >= WorldShuffle.BOX_GAP_CM,
+              "seed " + seed + " boxes " + k + " and " + i);
+        }
+        for (Vec2 jar : v.jars) {
+          assertTrue(RoutePlanner.distanceToPolygon(jar, b.corners) >= WorldShuffle.JAR_CLEARANCE_CM);
+        }
+        assertTrue(RoutePlanner.distanceToPolygon(v.start, b.corners)
+            >= WorldShuffle.ROBOT_CLEARANCE_CM);
+      }
+    }
+    // Most boxes find room to move: 25 worlds x 32 boxes.
+    assertTrue(moved > 25 * cardboard.size() * 3 / 4, moved + " moved");
+  }
+
+  @Test
+  void shuffledBoxesAreWrittenWhereTheVariantPutsThem() throws Exception {
+    Path copy = tmp.resolve("boxes.wbt");
+    Files.copy(Path.of("worlds/ProjectWorld2025.wbt"), copy);
+    WorldShuffle.main(new String[] {copy.toString(), "3", "--boxes"});
+    WorldFile original = WorldFile.read(Path.of("worlds/ProjectWorld2025.wbt"));
+    WorldShuffle.Variant v = WorldShuffle.variant(original, 3, true);
+    List<WorldFile.Obstacle> boxes = WorldFile.read(copy).ofKind(WorldFile.Kind.CARDBOARD_BOX);
+    assertEquals(v.boxes.size(), boxes.size());
+    for (int i = 0; i < boxes.size(); i++) {
+      assertTrue(boxes.get(i).center.distanceTo(v.boxes.get(i).center) < 0.01, "box " + i);
+      // The footprint read back from the file is the one the variant checked.
+      for (Vec2 corner : boxes.get(i).corners) {
+        double nearest = Double.POSITIVE_INFINITY;
+        for (Vec2 c : v.boxes.get(i).corners) {
+          nearest = Math.min(nearest, corner.distanceTo(c));
+        }
+        assertTrue(nearest < 0.01, "box " + i + " corner " + corner);
+      }
+    }
+  }
+
+  @Test
   void sweepReportCountsWorldsWhereEveryJarWasDelivered() throws Exception {
     writeRun("v2", "jars=5\ndelivered=5\ndeliveryTimesS=100,800.00\nsimTimeS=802\n",
         "Jars remaining: 4\nJars remaining: 3\nJars remaining: 2\nJars remaining: 1\nJars remaining: 0\n");
