@@ -37,8 +37,8 @@ This repository holds **two versions side by side**:
 | | v1 (before) | v2 (after) |
 |---|---|---|
 | **Whole mission in Webots** (real physics) | **0 of 5 jars delivered**. It aims at the floor and walls (its green test counts them), closes its gripper on nothing four times and counts each as a delivery, then gets stuck against a wall from 1204 s until the run is stopped | **All 5 delivered in 738 s** (12.3 min), with no stalls, timeouts or failed searches |
-| **18 shuffled Webots worlds** (jars moved, start nudged) | **0 of 90 jars**, while claiming 47; stuck for good in 17 of 18 | **89 of 90**; 17 worlds finished in 714-775 s, one ended at 4/5 with a jar that tipped over |
-| 6 of those worlds with every cardboard box moved too | 0 of 30 jars; stuck for good in 5 of 6 | **30 of 30**, in 721-839 s |
+| **18 shuffled Webots worlds** (jars moved, start nudged) | **0 of 90 jars**, while claiming 47; stuck for good in 17 of 18 | **90 of 90**, in 743-803 s. Jars tipped over in the gripper 9 times, down from 45 before v2 ramped its wheels up gently while carrying |
+| 6 of those worlds with every cardboard box moved too | 0 of 30 jars; stuck for good in 5 of 6 | **29 of 30**, in 743-790 s; one jar tipped over and fell out just short of the drop-off |
 | Whole mission on the robot model | Never finishes on any of 20 robot variants (at most 2 of 5 jars delivered): it gets stuck turning back and forth, or drifts into a wooden box and pushes against it | Delivers all 5 on all 20 variants, in 748-843 s |
 | After a failed search for jars 2-5 | Drives a 17.8 m straight line through 4 immovable wooden boxes | Returns 0.8 m to the search point |
 | Something in the way | Pushes forever | Stops short on the sonars (or notices a stall in ~4 s), then plans a way around it with A* |
@@ -51,7 +51,7 @@ This repository holds **two versions side by side**:
 | No jar can be found | Retries forever | Stops after 3 attempts with a report |
 | Carrying a jar | Turns at full speed and lifts the jar 5 cm, so it flies or slips out in Webots, and the "delivery" still counts | Turns at a third of full speed with the jar 0.8 cm up; checks the grip, and notices within ~1 s if the jar falls out |
 | Routes | Hand-tuned waypoints | A*-planned carry and return routes, about 14% shorter |
-| Tests / CI | none | 200 JUnit tests covering 99% of v2's logic and catching 90% of injected bugs (mutation testing); SpotBugs clean (v1: 10 findings); GitHub Actions on JDK 11 and 21, plus v2's whole mission in Webots |
+| Tests / CI | none | 203 JUnit tests covering 99% of v2's logic and catching 90% of injected bugs (mutation testing); SpotBugs clean (v1: 10 findings); GitHub Actions on JDK 11 and 21, plus v2's whole mission in Webots |
 | Telemetry | Progress messages | Simulated-time log plus an end-of-run mission report |
 | Repo opens in Webots | No: flat layout, missing robot protos, stale `.class` built from older code | Standard Webots project layout, with reconstructed robot protos included |
 
@@ -269,7 +269,7 @@ To check more than one layout, `tools/webots-sweep.sh --seeds 1-6 --jobs 3 v1 v2
 ```bash
 tools/run-tests.sh
 ```
-This compiles both controllers, runs the 200 JUnit tests, and regenerates [`docs/benchmark-results.md`](docs/benchmark-results.md) and both figures above. JUnit is downloaded on first run. To compile against your real Webots install instead of the bundled API stubs, set `WEBOTS_HOME`:
+This compiles both controllers, runs the 203 JUnit tests, and regenerates [`docs/benchmark-results.md`](docs/benchmark-results.md) and both figures above. JUnit is downloaded on first run. To compile against your real Webots install instead of the bundled API stubs, set `WEBOTS_HOME`:
 
 ```bash
 WEBOTS_HOME=/usr/local/webots tools/run-tests.sh
@@ -366,9 +366,9 @@ docs/
 ## 🔮 Future improvements
 
 ### Next, following on from v2
-1. **Jars lying on their side.** v2 finds a jar that tipped over (the jar map sees it lying down too), but it can't grab it: a jar lying down sits below the bumper, so the bumper never presses. One lying end-on also crashed Webots' physics as soon as the robot turned while gripping it.
+1. **Jars lying on their side.** Ramping the wheels up gently while carrying made tipped jars rare (11 tips in 24 worlds, down from 54), but not impossible. v2 finds a jar that tipped over (the jar map sees it lying down too), but it can't grab it: a jar lying down sits below the bumper, so the bumper never presses. One lying end-on also crashed Webots' physics as soon as the robot turned while gripping it.
 2. **Low obstacles it hasn't met yet.** v2 remembers every obstacle it has gone round and plans later legs around it. A 6 cm block, too low for the sonars and the camera, is still only found by running into it.
-3. **More worlds.** The 18 shuffled worlds found four new bugs. Worlds that differ more, such as jars packed closer together or a rearranged arena, would probably find more.
+3. **More worlds.** The 18 shuffled worlds found five new bugs. Worlds that differ more, such as jars packed closer together or a rearranged arena, would probably find more.
 4. **Without the supervisor.** Both versions read the robot's exact position from Webots. The original README claimed no GPS, so a next step is odometry plus the compass, corrected at known landmarks.
 
 ### Original roadmap
