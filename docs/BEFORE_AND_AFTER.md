@@ -18,15 +18,19 @@ Line numbers below refer to [`controllers/ProjectController3/ProjectController3.
 
 **In Webots (real physics):**
 - **The whole mission:** both versions ran it in Webots R2025a, headless, through `tools/run-in-webots.sh`. An observer supervisor judges both by the same rule: a jar counts once it rests in the drop-off lane. Results are below and in [`webots-results.md`](webots-results.md).
-- **Six shuffled worlds:** one world is thin evidence, so `tools/webots-sweep.sh` also runs both versions on six shuffled worlds. Each places the jars at random in the jar bay and nudges the robot's start pose by up to 8 cm and 6° (`tools/WorldShuffle.java`). v1 delivered 0 of 30 jars. v2 delivered all 30, finishing every world in 721-765 s ([`webots-sweep.md`](webots-sweep.md)). Four of v2's fixes ([bugs 12-14](#12-carrying-the-jar-5-cm-up-let-it-slip-out-found-in-webots) and the detour on a stall) came from these runs.
+- **Shuffled worlds:** one world is thin evidence, so `tools/webots-sweep.sh` also runs both versions on 18 shuffled worlds ([`webots-sweep.md`](webots-sweep.md)):
+  - **The worlds:** each places the jars at random in the jar bay and nudges the robot's start pose by up to 8 cm and 6° (`tools/WorldShuffle.java`).
+  - **Results:** v1 delivered 0 of 90 jars, while counting 47 as delivered. v2 delivered 89, finishing 17 worlds in 714-775 s. In the 18th, a jar tipped over on the way and v2 can't grab a jar lying down yet.
+  - **Boxes moved too:** 6 more worlds also move and turn every cardboard box. v1 delivered 0 of 30 jars there, and v2 all 30.
+  - **Fixes they led to:** five of v2's fixes came from these runs: [bugs 12-14](#12-carrying-the-jar-5-cm-up-let-it-slip-out-found-in-webots), [bug 19](#19-a-jar-that-fell-out-on-the-way-was-left-behind-found-in-webots) and the detour on a stall.
 - **On every push:** CI runs v2's whole mission in Webots and fails unless all five jars are delivered.
-- **Repeatability:** rerunning a world reproduces its log and path, give or take a single 32 ms step. One rerun drifted by one step after 268 s.
+- **Repeatability:** rerunning a world mostly reproduces its log and path, but not exactly. Mission times vary by a few seconds, and in one world a jar slipped out of the gripper in most reruns but not all.
 - **Fixes outside the controllers:** getting both versions running took two fixes to the reconstructed robot protos (below).
 
 **On a kinematic model (fast, and run in CI):**
 - Both controllers compile against the real Webots R2025a `Controller.jar`. CI compiles them against API stubs whose signatures were copied from that jar.
-- 181 JUnit tests, covering 99% of the lines in v2's logic (measured with `tools/run-tests.sh --coverage`). Most run v2's real navigation, search and mission classes on a kinematic model of the Pioneer 3-DX (wheel radius 9.75 cm, axle track 33 cm, 32 ms steps, synthetic 64x64 camera). A small scripted fake covers the edge cases the model can't stage, such as exact pixel counts or the bumper pressing mid-pause.
-- Mutation testing (`tools/mutation-test.sh`, [PIT](https://pitest.org/)) injects small deliberate bugs into v2's logic and checks the tests catch them. Of 817 such bugs, they catch 742 (91%). The first run caught only 56%, even with 96% line coverage, which is what prompted most of the tests above. Most survivors can't change behaviour, only change log text, or only differ when a measured distance or angle lands exactly on a threshold, like 2.000… cm of progress. CI fails below 90%.
+- 200 JUnit tests, covering 99% of the lines in v2's logic (measured with `tools/run-tests.sh --coverage`). Most run v2's real navigation, search and mission classes on a kinematic model of the Pioneer 3-DX (wheel radius 9.75 cm, axle track 33 cm, 32 ms steps, synthetic 64x64 camera). A small scripted fake covers the edge cases the model can't stage, such as exact pixel counts or the bumper pressing mid-pause.
+- Mutation testing (`tools/mutation-test.sh`, [PIT](https://pitest.org/)) injects small deliberate bugs into v2's logic and checks the tests catch them. Of 907 such bugs, they catch 820 (90%). The first run caught only 56%, even with 96% line coverage, which is what prompted most of the tests above. Most survivors can't change behaviour, only change log text, or only differ when a measured distance or angle lands exactly on a threshold, like 2.000… cm of progress. CI fails below 90%.
 - Refactors are checked against a recorded baseline: full mission logs from 6 scenarios (ideal model, planned routes, motor lag and wheel slip, one jar, no jars, blocked start) plus every way an approach can end. The logs, timings, positions and wheel commands must match the previous version exactly.
 - The v1 methods being compared, and v1's whole mission loop, were ported line for line into [`tests/LegacyV1.java`](../tests/LegacyV1.java) and [`tests/LegacyV1Mission.java`](../tests/LegacyV1Mission.java) and measured on the same model ([`docs/benchmark-results.md`](benchmark-results.md)). [`LegacyBehaviourTest`](../tests/LegacyBehaviourTest.java) pins each v1 behaviour described here, so the claims fail loudly if they stop being true.
 - Route geometry was checked against the obstacles parsed from the `.wbt` file.
@@ -76,21 +80,26 @@ Both versions run the whole mission in Webots R2025a, with real physics, the sam
 
 </details>
 
-### Six shuffled worlds
+### Eighteen shuffled worlds
 
-One world can be lucky. `tools/webots-sweep.sh` reruns both versions on six shuffled worlds: the jars go to random spots in the jar bay, at least 25 cm apart and clear of obstacles, and the robot's start pose is nudged by up to 8 cm and 6°. Same observer, 1500 s limit. Full tables are in [`webots-sweep.md`](webots-sweep.md).
+One world can be lucky, so `tools/webots-sweep.sh` reruns both versions on shuffled worlds:
+- **The worlds:** the jars go to random spots in the jar bay, at least 25 cm apart and clear of obstacles, and the robot's start pose is nudged by up to 8 cm and 6°.
+- **The runs:** same observer, 1500 s limit, 18 worlds (seeds 1-18).
+- **Details:** full tables are in [`webots-sweep.md`](webots-sweep.md).
 
 | | v1 | v2 |
 |---|---|---|
-| Delivered all 5 jars | 0 of 6 worlds | 6 of 6 worlds |
-| Jars delivered | 0 of 30 | 30 of 30 |
-| Jars the controller says it delivered | 22 | 30 |
-| Mission time when all 5 were delivered (median, range) | - | 744 s (721-765 s) |
-| Runs stuck in one place at the end | 5 | 0 |
+| Delivered all 5 jars | 0 of 18 worlds | 17 of 18 worlds |
+| Jars delivered | 0 of 90 | 89 of 90 |
+| Jars the controller says it delivered | 47 | 89 |
+| Mission time when all 5 were delivered (median, range) | - | 741 s (714-775 s) |
+| Runs stuck in one place at the end | 17 | 0 |
 
-v1 fails the same way in every world. It aims at the floor and walls, counts empty trips to the drop-off as deliveries, and in 5 worlds of 6 ends stuck in one place.
+**What each version did:**
+- **v1** fails the same way in every world. It aims at the floor and walls, counts empty trips to the drop-off as deliveries, and in 17 worlds of 18 ends stuck in one place. In three of them it never finished clearing the boxes: nudging the start by a few centimetres and degrees was enough to drive its open-loop route into a box within the first 74 s.
+- **v2's one miss** was seed 14. On the first carry the jar tipped over during a turn, was pushed along on its side, and rolled away out of sight ([bug 19](#19-a-jar-that-fell-out-on-the-way-was-left-behind-found-in-webots)). Once the jar bay was empty, v2 went back to where it was lost, found it lying down and approached it. But a jar lying down sits below the bumper, so the grab never started.
 
-**How v2 got there.** The shuffled worlds found problems the original world never showed. Each row adds to the one above:
+**How v2 got there.** The shuffled worlds found problems the original world never showed. On the first six worlds, each row adds to the one above:
 
 | v2 version | All 5 delivered | Jars delivered (claimed) | Median mission time |
 |---|---|---|---|
@@ -98,16 +107,42 @@ v1 fails the same way in every world. It aims at the floor and walls, counts emp
 | + carry the jar low, notice a drop, drive around stalls ([bugs 12](#12-carrying-the-jar-5-cm-up-let-it-slip-out-found-in-webots), [13](#13-a-jar-that-fell-out-on-the-way-was-still-counted-found-in-webots), [15](#15-something-in-the-way-stopped-a-leg-for-good)) | 5 of 6 | 29 of 30 | 889 s |
 | + jar map, faster approach ([speed-ups](#16-speed-ups)) | 6 of 6 | 30 of 30 | 837 s |
 | + A*-planned routes | 5 of 6 | 29 of 30 | 740 s |
-| + steer towards a jar no third of the image clearly holds ([bug 14](#14-a-small-far-jar-between-two-thirds-of-the-image-froze-the-approach-found-in-webots)), go around a blocked approach; sonar watch and grab check on: **v2** | **6 of 6** | **30 of 30** | **744 s** |
+| + steer towards a jar no third of the image clearly holds ([bug 14](#14-a-small-far-jar-between-two-thirds-of-the-image-froze-the-approach-found-in-webots)), go around a blocked approach; sonar watch and grab check on | 6 of 6 | 30 of 30 | 744 s |
+| + remember obstacles gone round, pick up a dropped jar ([bugs 17-19](#17-an-obstacle-gone-round-once-was-driven-into-again-found-in-webots)): **v2** | **6 of 6** | **30 of 30** | **743 s** |
 
-The planned routes' miss was bug 14, in the one world where the last jar sat 1.7 m from the search point. On the hand-tuned routes, that world had needed four tries to get the same jar. The sonar watch and grab check were each first tried alone on the jar-map version, on the same six worlds. The sonar watch never stopped for nothing, and its results were identical to the runs without it. The grab check never rejected a real grab.
+The planned routes' miss was bug 14, in the one world where the last jar sat 1.7 m from the search point. On the hand-tuned routes, that world had needed four tries to get the same jar. The sonar watch and grab check were each first tried alone on the jar-map version, on the same six worlds. The sonar watch never stopped for nothing, and its results were identical to the runs without it. The grab check never rejected a real grab. Twelve more worlds (seeds 7-18) then found bug 19.
 
-**With something in the way.** Two more runs used one of the shuffled worlds with an extra wooden block between the search point and the jars:
-- **A 30 cm tall block:** v2 still delivered all five, in 981 s.
-  - It stopped short of the block twice on the sonars, then drove around it.
-  - Once an approach was blocked, and v2 went around the block to the jar.
-  - Three times the bumper pressed against the block instead of a jar, so the gripper closed on its edge. The grab check caught one of these. The grip watch caught the other two within a second of setting off.
-- **A 6 cm block,** which the sonars and the camera can't see: v2 went around it while approaching the first jar and grabbed it. Then the carry route ran over the block, the jar was knocked out, and the robot got caught on the block. Low obstacles are listed under [future improvements](../README.md#-future-improvements).
+### With the cardboard boxes moved too
+
+Seeds 1-6 again with `--shuffle-boxes`. The jars and the start pose are as above. Every cardboard box is also moved by up to 15 cm and turned by up to 15°, clear of everything else. That changes what the box-clearing route pushes, and where the pushed boxes end up.
+
+| | v1 | v2 |
+|---|---|---|
+| Delivered all 5 jars | 0 of 6 worlds | 6 of 6 worlds |
+| Jars delivered | 0 of 30 | 30 of 30 |
+| Jars the controller says it delivered | 14 | 30 |
+| Mission time when all 5 were delivered (median, range) | - | 744 s (721-839 s) |
+| Runs stuck in one place at the end | 5 | 0 |
+
+**What v2 did:** two of the newest fixes came into play.
+- **Seed 3:** a jar fell out of the gripper as v2 left the jar bay. v2 picked it up again and carried on along the rest of the route ([bug 19](#19-a-jar-that-fell-out-on-the-way-was-left-behind-found-in-webots)).
+- **Seed 6:** a cardboard box the clearing route had left in the way stopped v2 on its sonars. v2 drove around it, then planned every later carry and return around the remembered box ([bug 17](#17-an-obstacle-gone-round-once-was-driven-into-again-found-in-webots)).
+
+**What v1 did:** in two of the six worlds it was stuck on the box-clearing route within 69 s.
+
+**With something in the way.** Two more runs used one of the shuffled worlds (seed 6) with an extra wooden block between the search point and the jars:
+
+| Block | v2 before [bugs 17-18](#17-an-obstacle-gone-round-once-was-driven-into-again-found-in-webots) | v2 |
+|---|---|---|
+| 30 cm tall: the sonars see it, and it hides the jars behind it | 5/5 in 981 s | 5/5 in 780 s |
+| 6 cm tall: too low for the sonars or the camera | 4/5: caught on the block | 5/5 in 794 s |
+
+- **The 30 cm block.**
+  - **Before:** v2 stopped short of the block on the sonars and drove around it. But from the search point the jars behind it were out of sight. Approaches lost sight of them, and three times the bumper pressed against the block, so the gripper closed on its edge. The grab check caught one of those, and the grip watch the other two.
+  - **Now:** v2 remembers the block, and three times it drove around the block to a jar hidden behind it ([bug 18](#18-a-jar-behind-something-v2-had-gone-round-was-out-of-sight-found-in-webots)).
+- **The 6 cm block.**
+  - **Before:** v2 went around it on its first approach and grabbed the jar, but then the carry route ran straight back over it. The jar was knocked out and the robot got caught.
+  - **Now:** every later leg past the block is planned around it ([bug 17](#17-an-obstacle-gone-round-once-was-driven-into-again-found-in-webots)).
 
 ### What it took
 
@@ -360,6 +395,28 @@ The next fixes came from running both versions on six shuffled worlds in Webots 
 - **Approaches crept the whole way.** v1 approaches at an eighth of full speed, about 6 cm/s, whether the jar is 20 cm or 2 m away. While the jar is more than 75 cm away, v2 adds the same extra speed to both wheels, up to a third of full speed (`Config.FAST_APPROACH_SPEED`). It turns no more sharply than v1's creep, so the jar stays in view.
 - **Hand-tuned routes.** v2 now carries and returns on shorter A*-planned routes by default (`Config.USE_PLANNED_ROUTES`, [route planner](route-planner.md)). They keep the same 30 cm clearance from walls and wooden boxes.
 
+
+### 17. An obstacle gone round once was driven into again (found in Webots)
+**v2 before:** Each detour ([bug 15](#15-something-in-the-way-stopped-a-leg-for-good)) planned around the obstacle and forgot it.
+**Found in Webots:** A 6 cm block in front of the jar bay is too low for the sonars or the camera. It stopped an approach, and v2 went around it to the jar. Then the carry route ran straight back over it, the jar was knocked out, and the robot got caught on the block.
+**v2:** Remembers the last 8 obstacles it has driven around (`Config.REMEMBER_BLOCKERS`). Before driving a leg, it checks whether the leg would take the robot closer to one than the planner's 30 cm clearance, and closer than it already is. If so, it plans that leg around them first. Detours avoid all of them too. With the block, every later leg was planned around it, and v2 delivered all five.
+
+### 18. A jar behind something v2 had gone round was out of sight (found in Webots)
+**v2 before:** A jar on the map that the camera couldn't see from the search point was forgotten, and an approach that lost sight of its jar was abandoned.
+**Found in Webots:** A 30 cm block in front of the jar bay hid the jars behind it from the search point. Approaches lost sight of them, and the remembered block changed the robot's paths enough that it ran out of searches at 3 jars of 5.
+**v2:** When a mapped jar isn't in sight, or an approach to it loses sight, and a remembered obstacle is on the line to it, v2 drives around the obstacle to 80 cm from the jar and approaches from there. With the block, it did that three times and delivered all five in 780 s. On the robot model, whose camera now respects tall boxes, a mapped jar behind a box the robot had bumped into is reached the same way (`JarHandlerTest`).
+
+### 19. A jar that fell out on the way was left behind (found in Webots)
+**v2 before:** It noticed the drop within a second ([bug 13](#13-a-jar-that-fell-out-on-the-way-was-still-counted-found-in-webots)), then went back to the jar bay and left the jar on the floor.
+**Found in Webots:** In one of the 12 extra shuffled worlds, a jar tipped over during a carry turn. It was pushed along on its side for 3 s, then rolled 2.4 m away. Later carries pushed it further along the route, and the mission ended with 4 jars of 5. The observer now writes every jar's path (`jar-paths.csv`), which is how this was traced.
+**v2:** Picks a dropped jar up again (`Config.PICK_UP_DROPPED_JAR_TRIES`):
+- **At once:** it backs off and looks round once, keeping its map of the jar bay. It approaches and grabs what it sees, then carries on from the nearest leg of the route.
+- **Later:** if the jar is nowhere in sight, v2 remembers where it was lost. When a search of the jar bay turns up nothing, it follows the carry route back to that spot and looks round there.
+- **On the robot model:** both paths deliver all five (`MissionTest`): a jar that slips out and stays standing is picked up at once, and one that is out of sight for 100 s is found at the end.
+- **In Webots:** the slip isn't perfectly repeatable. Most reruns of that world reproduced it at the same moment, but some delivered all five in 742 s without dropping anything.
+  - **The immediate look:** when the slip did happen, the jar had rolled out of the camera's range before v2 looked round.
+  - **The later look:** once the jar bay was empty, v2 went back to where the jar was lost, saw it lying 1.1 m away (the jar map put it within 5 cm of where it was), and approached.
+  - **Why it still fails:** a jar lying down sits below the bumper, so the grab never started. That one world still ends at 4 jars of 5 ([Eighteen shuffled worlds](#eighteen-shuffled-worlds)). Grabbing jars that have tipped over is listed under [future improvements](../README.md#-future-improvements).
 ---
 
 ## Repository fixes
@@ -369,7 +426,7 @@ The next fixes came from running both versions on six shuffled worlds in Webots 
 | Stale compiled controller | `ProjectController3.class` was committed. It was compiled from an older version of the source: it contains `findJar()`, `toStart()` and `hardcodedPath()`, which don't exist in the `.java`. Webots never compiles Java controllers by itself; it runs the `.class` it finds. So anyone who opened the repository ran that old code, not the source. | Deleted (still in git history) and `*.class` ignored. Build from source with `tools/build-controllers.sh` or Webots' Build button (the README now says so). |
 | Not a Webots project | Flat files. Webots looks for `controllers/<name>/` next to `worlds/`, and the world loads `../protos/*.proto`. | Standard `worlds/` + `controllers/` + `protos/` layout. |
 | Missing robot protos | The world needs `Pioneer3dx.proto` and `Pioneer3Gripper.proto`, which were never committed, so nobody else could open it. | Included in `protos/`, reconstructed from Webots R2021b and run in Webots R2025a. They must keep their R2021b header so Webots converts them; a test checks it. See [`protos/README.md`](../protos/README.md). |
-| No tests or CI | none | 181 JUnit tests (99% line coverage of v2's logic, 91% mutation score) and GitHub Actions on JDK 11 and 21. CI also runs v2's whole mission in Webots, and checks that the generated benchmark and figures are up to date. |
+| No tests or CI | none | 200 JUnit tests (99% line coverage of v2's logic, 90% mutation score) and GitHub Actions on JDK 11 and 21. CI also runs v2's whole mission in Webots, and checks that the generated benchmark and figures are up to date. |
 
 ---
 
@@ -377,15 +434,15 @@ The next fixes came from running both versions on six shuffled worlds in Webots 
 
 | | v1 | v2 |
 |---|---|---|
-| Layout | 1 file, 765 lines (574 of code), everything `static` | 16 focused files (15 classes and the `RobotPlatform` interface), 2,634 lines (1,862 of code; the rest is comments and blank lines) |
+| Layout | 1 file, 765 lines (574 of code), everything `static` | 16 focused files (15 classes and the `RobotPlatform` interface), 2,882 lines (2,030 of code; the rest is comments and blank lines) |
 | Webots API use | Spread through every method | Only in [`WebotsPlatform`](../controllers/JarCollectorV2/WebotsPlatform.java). Everything else uses the [`RobotPlatform`](../controllers/JarCollectorV2/RobotPlatform.java) interface, so it can be tested without Webots |
 | Tunable numbers | Literals scattered through methods | All in [`Config`](../controllers/JarCollectorV2/Config.java), each marked "v1" (unchanged) or "new" |
 | Waypoints | Rebuilt inline in 5 methods | Defined once, named, in [`Routes`](../controllers/JarCollectorV2/Routes.java) |
 | Duplicate code | Camera-to-array copy twice (lines 217-228, 300-311); position read 7 times | One `captureImage()`, one `positionCm()` |
 | Dead code | `WORLD_WIDTH`/`WORLD_HEIGHT`, blue-pixel counting, `GreenDetection.greenLeft/Center/Right`, `moveHardcodedAhead`'s always-`false` return, the 400-step limit | Removed |
 | Telemetry | Progress messages without times | Every log line has the simulated time, and each run ends with a mission report: time per phase, per-jar scans and approaches, stalls, timeouts |
-| Tests | 0 | 181, covering 99% of v2's logic lines (91% including the two classes that only run inside Webots) |
-| Mutation testing ([PIT](https://pitest.org/)) | n/a | 91% of injected bugs caught (742/817); at least 90% enforced in CI (`tools/mutation-test.sh`) |
+| Tests | 0 | 200, covering 99% of v2's logic lines (92% including the two classes that only run inside Webots) |
+| Mutation testing ([PIT](https://pitest.org/)) | n/a | 90% of injected bugs caught (820/907); at least 90% enforced in CI (`tools/mutation-test.sh`) |
 | Static analysis ([SpotBugs](https://spotbugs.github.io/), maximum effort, every priority) | 10 findings, all low severity: 5 unread fields, 3 `Math.floor` calls on constants, an int made via `nextDouble`, a field-naming slip | 0, enforced in CI (`tools/static-analysis.sh`) |
 
 ---
@@ -434,5 +491,7 @@ Each change is a constant in [`Config.java`](../controllers/JarCollectorV2/Confi
 | no grab check | `VERIFY_GRABS = false` |
 | sonars unused | `SONAR_WATCH = false` |
 | skipping a stalled leg instead of driving around (v2's earlier behaviour; v1 pushes forever) | `DETOUR_AROUND_STALLS = false` |
+| forgetting an obstacle once past it | `REMEMBER_BLOCKERS = false` |
+| leaving a jar that fell out on the way where it fell | `PICK_UP_DROPPED_JAR_TRIES = 0` |
 
 The fixes for bugs 1-3, 8 and 10 have no switch, because they only change what happens when something has already gone wrong.
