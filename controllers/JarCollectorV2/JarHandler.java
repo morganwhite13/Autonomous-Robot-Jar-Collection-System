@@ -207,6 +207,14 @@ final class JarHandler {
    */
   boolean pickUpDroppedJar() {
     nav.driveSteps(-Config.MANOEUVRE_SPEED, Config.BACKUP_AFTER_DROP_STEPS);
+    return lookAroundAndGrab();
+  }
+
+  /**
+   * Turns a full circle here and approaches and grabs the best detection, keeping the jar map
+   * from the jar bay. True once a jar is held.
+   */
+  boolean lookAroundAndGrab() {
     List<Vec2> bay = new ArrayList<>(rememberedJars);
     stats.recordScan();
     Detection best = scan();

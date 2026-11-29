@@ -78,7 +78,14 @@ final class KinematicRobot implements RobotPlatform {
   int jarsToSlip;
   /** Where slipped jars were left. */
   final List<Vec2> slippedJars = new ArrayList<>();
+  /**
+   * If set, a slipped jar can't be seen or grabbed for this many steps (it is rolling away, as one
+   * did in Webots), then lies where it fell.
+   */
+  int slippedJarAppearsAfterSteps;
   private int carriedSteps;
+  private Vec2 rollingJar;
+  private long rollingJarAppearsAt;
   double fingers = Config.FINGERS_OPEN;
   double lift = Config.LIFT_DOWN;
   /**
@@ -171,8 +178,17 @@ final class KinematicRobot implements RobotPlatform {
       double h = Math.toRadians(heading);
       Vec2 left = Vec2.of(x + TOUCH_DISTANCE_CM * Math.cos(h), y + TOUCH_DISTANCE_CM * Math.sin(h));
       slippedJars.add(left);
-      jars.add(left);
+      if (slippedJarAppearsAfterSteps > 0) {
+        rollingJar = left;
+        rollingJarAppearsAt = steps + slippedJarAppearsAfterSteps;
+      } else {
+        jars.add(left);
+      }
       heldJar = null;
+    }
+    if (rollingJar != null && steps >= rollingJarAppearsAt) {
+      jars.add(rollingJar);
+      rollingJar = null;
     }
     double dt = timeStepMs / 1000.0;
     double v = WHEEL_RADIUS_CM * (leftSpeed + rightSpeed) / 2;

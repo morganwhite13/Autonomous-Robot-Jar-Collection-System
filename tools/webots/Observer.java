@@ -49,8 +49,12 @@ public class Observer {
     try (PrintWriter path = new PrintWriter(
         Files.newBufferedWriter(outDir.resolve("trajectory.csv"), StandardCharsets.UTF_8));
         PrintWriter poses = new PrintWriter(
-            Files.newBufferedWriter(outDir.resolve("poses.csv"), StandardCharsets.UTF_8))) {
+            Files.newBufferedWriter(outDir.resolve("poses.csv"), StandardCharsets.UTF_8));
+        PrintWriter jarPath = new PrintWriter(
+            Files.newBufferedWriter(outDir.resolve("jar-paths.csv"), StandardCharsets.UTF_8))) {
       path.println("t,x,y");
+      jarPath.println("t,jar,x,y,upright"); // only when a jar has moved 2 cm since its last row
+      double[][] lastLogged = new double[jars.size()][];
       poses.println("t,x,y,heading"); // heading in degrees, as the controllers' compass gives it
       double nextSample = 0;
       int lastReported = 0;
@@ -68,6 +72,18 @@ public class Observer {
           double heading = Math.toDegrees(Math.atan2(m[8], -m[2])); // controllers' y is -Z
           poses.printf(Locale.ROOT, "%.2f,%.1f,%.1f,%.1f%n", time, r[0] * 100, -r[2] * 100,
               heading);
+          for (int i = 0; i < jars.size(); i++) {
+            double[] p = jars.get(i).getSFVec3f();
+            double[] last = lastLogged[i];
+            if (last == null || Math.hypot(p[0] - last[0], p[2] - last[2]) > 0.02) {
+              lastLogged[i] = p;
+              int axis = Math.abs(upAxis[i]) - 1;
+              boolean upright = Math.signum(upAxis[i]) * jarNodes.get(i).getOrientation()[3 + axis]
+                  > 0.9;
+              jarPath.printf(Locale.ROOT, "%.2f,%d,%.1f,%.1f,%b%n", time, i, p[0] * 100,
+                  -p[2] * 100, upright);
+            }
+          }
           nextSample += 0.5;
         }
         for (int i = 0; i < jars.size(); i++) {

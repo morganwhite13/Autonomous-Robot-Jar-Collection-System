@@ -1,3 +1,4 @@
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -52,6 +53,8 @@ final class Mission {
   }
 
   private final Options options;
+  /** Where jars fell out on the way and weren't found straight away, oldest first. */
+  private final List<Vec2> lostJars = new ArrayList<>();
 
   Mission(RobotPlatform robot) {
     this(robot, new Options());
@@ -99,7 +102,13 @@ final class Mission {
       goToSearchPoint(atDropoff);
       atDropoff = false;
 
-      if (!searchAndGrab()) {
+      boolean holding = searchAndGrab();
+      List<Vec2> carryRoute = routes.searchToDropoff;
+      if (!holding && fetchLostJar()) {
+        holding = true;
+        carryRoute = Routes.remainingFrom(routes.searchToDropoff, robot.positionCm());
+      }
+      if (!holding) {
         failedInARow++;
         Log.warn("search failed (" + failedInARow + " in a row)");
         if (failedInARow >= Config.MAX_CONSECUTIVE_FAILED_SEARCHES) {
@@ -110,7 +119,7 @@ final class Mission {
       }
       failedInARow = 0;
 
-      if (!deliver(delivered)) {
+      if (!deliver(delivered, carryRoute)) {
         continue; // dropped on the way: back at the search point for another try
       }
       atDropoff = true;
@@ -149,9 +158,9 @@ final class Mission {
    * out on the way, looks for it and picks it up again ({@link Config#PICK_UP_DROPPED_JAR_TRIES});
    * failing that, goes back to the search point and returns false.
    */
-  private boolean deliver(int jarIndex) {
+  private boolean deliver(int jarIndex, List<Vec2> carryRoute) {
     stats.beginPhase(PHASE_TO_DROPOFF);
-    List<Vec2> route = routes.searchToDropoff;
+    List<Vec2> route = carryRoute;
     for (int pickUps = 0; ; pickUps++) {
       JarHandler.GripWatch holding = jars.gripWatch();
       Navigator.Travel carry = new Navigator.Travel().watchAhead(options.sonarWatch)
@@ -171,21 +180,51 @@ final class Mission {
         return true;
       }
       stats.recordDroppedJar();
-      Log.warn("the jar fell out of the gripper at " + robot.positionCm());
+      Vec2 fellAt = robot.positionCm();
+      Log.warn("the jar fell out of the gripper at " + fellAt);
       robot.setFingers(Config.FINGERS_OPEN);
       robot.setLift(Config.LIFT_DOWN);
       // Not when it fell at the pads: placement drives up to them, and the jar may be among them.
       if (carried || pickUps >= Config.PICK_UP_DROPPED_JAR_TRIES || !jars.pickUpDroppedJar()) {
-        Log.info("Going back to the search point");
-        stats.beginPhase(PHASE_TO_SEARCH);
-        nav.driveViaPlan(Routes.TO_SEARCH_POINT.get(0),
-            new Navigator.Travel().watchAhead(options.sonarWatch).detours(true));
+        if (!carried) {
+          lostJars.add(fellAt);
+        }
+        backToSearchPoint();
         return false;
       }
       stats.recordPickedUpJar();
       route = Routes.remainingFrom(route, robot.positionCm());
       Log.info("Picked the jar up again; carrying on with " + route.size() + " waypoints to go");
     }
+  }
+
+  private void backToSearchPoint() {
+    Log.info("Going back to the search point");
+    stats.beginPhase(PHASE_TO_SEARCH);
+    nav.driveViaPlan(Routes.TO_SEARCH_POINT.get(0),
+        new Navigator.Travel().watchAhead(options.sonarWatch).detours(true));
+  }
+
+  /**
+   * The jar bay looked empty, but a jar was lost on the way earlier: follow the carry route (known
+   * to be clear) to near where it was lost, and look round there. True once a jar is held; if
+   * not, the robot goes back to the search point.
+   */
+  private boolean fetchLostJar() {
+    if (lostJars.isEmpty()) {
+      return false;
+    }
+    Vec2 spot = lostJars.remove(0);
+    Log.info("Nothing found in the jar bay; looking for the jar lost at " + spot);
+    nav.drive(Routes.remainingFrom(routes.searchToDropoff, robot.positionCm()),
+        new Navigator.Travel().watchAhead(options.sonarWatch).detours(true).keepGoingWhile(
+            () -> robot.positionCm().distanceTo(spot) > Config.LOOK_FOR_LOST_JAR_FROM_CM));
+    if (jars.lookAroundAndGrab()) {
+      return true;
+    }
+    Log.info("It isn't there either");
+    backToSearchPoint();
+    return false;
   }
 
   private void finish(int delivered) {

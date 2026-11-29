@@ -148,9 +148,14 @@ final class Routes {
    * leg starts at {@link #SEARCH_POINT}.
    */
   static List<Vec2> remainingFrom(List<Vec2> route, Vec2 here) {
+    return remainingFrom(SEARCH_POINT, route, here);
+  }
+
+  /** As {@link #remainingFrom(List, Vec2)}, for a route whose first leg starts at {@code start}. */
+  static List<Vec2> remainingFrom(Vec2 start, List<Vec2> route, Vec2 here) {
     int best = 0;
     double bestDistance = Double.POSITIVE_INFINITY;
-    Vec2 from = SEARCH_POINT;
+    Vec2 from = start;
     for (int k = 0; k < route.size(); k++) {
       double d = RoutePlanner.pointToSegment(here, from, route.get(k));
       if (d < bestDistance) {

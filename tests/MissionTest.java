@@ -272,4 +272,24 @@ class MissionTest {
     assertEquals(1, mission.stats().pickedUpJars());
     assertTrue(mission.stats().report().contains("dropped jars=1 (picked up again: 1)"));
   }
+
+  @Test
+  void aJarLostOnTheWayIsLookedForWhereItFellOnceTheBayIsEmpty() {
+    // It slips out 29 s into the first carry, far from the jar bay, and is out of sight for
+    // about 100 s (rolling away), so the immediate look round finds nothing.
+    KinematicRobot robot = robotWithJars().withStepLimit(2_000_000);
+    robot.slipsAfterCarrySteps = 900;
+    robot.jarsToSlip = 1;
+    robot.slippedJarAppearsAfterSteps = 3000;
+    StringBuilder log = new StringBuilder();
+    Log.useSink(line -> log.append(line).append('\n'));
+    Mission mission = new Mission(robot);
+    int delivered = mission.run();
+    Log.useSink(line -> { });
+    assertEquals(5, delivered, log.toString());
+    assertEquals(5, robot.deliveredJars.size());
+    assertEquals(1, mission.stats().droppedJars());
+    assertEquals(0, mission.stats().pickedUpJars());
+    assertTrue(log.indexOf("looking for the jar lost at") >= 0);
+  }
 }
