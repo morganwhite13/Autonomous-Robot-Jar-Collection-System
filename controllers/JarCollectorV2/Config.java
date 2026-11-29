@@ -225,6 +225,16 @@ final class Config {
   static final int DETOUR_BACKUP_STEPS = 25;
   /** new: how far from the robot (or a waypoint near a wall) to look for open floor to plan from. */
   static final double DETOUR_FIND_FREE_CM = 80;
+  /**
+   * new: remember each obstacle v2 has driven around (the square assumed after a stall, a sonar
+   * stop or a blocked approach). Later legs that would pass it are planned around it up front,
+   * instead of driving into it again. In Webots a 6 cm block, too low for the sonars, stopped an
+   * approach; v2 went round it to the jar, then the carry route ran back over it and the robot
+   * got caught on it. Set to false to forget each obstacle once past it.
+   */
+  static final boolean REMEMBER_BLOCKERS = true;
+  /** new: how many obstacles to remember; the oldest is forgotten first. */
+  static final int REMEMBERED_BLOCKERS_MAX = 8;
   // ------------------------------------------------------------------ camera geometry (new)
   /**
    * new: where the camera is, for estimating how far away a jar is from the lowest row it shows

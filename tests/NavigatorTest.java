@@ -387,4 +387,36 @@ class NavigatorTest {
     assertEquals(1, stats.driveStalls());
     assertEquals(0, stats.detours());
   }
+
+  @Test
+  void aRememberedObstacleCountsOnlyWhenTheLegWouldGetCloserToIt() throws Exception {
+    KinematicRobot robot = carryLegWithBoxInTheWay();
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    nav.drive(List.of(Vec2.of(350, 144)), new Navigator.Travel().detours(true));
+    assertEquals(1, nav.rememberedBlockers().size());
+    Vec2[] blocker = nav.rememberedBlockers().get(0);
+    double cx = (blocker[0].x + blocker[2].x) / 2;
+    double cy = (blocker[0].y + blocker[2].y) / 2;
+    // Straight through it, or past it closer than the planner's clearance: planned around.
+    assertTrue(nav.passesRememberedBlocker(Vec2.of(cx + 150, cy), Vec2.of(cx - 150, cy)));
+    assertTrue(nav.passesRememberedBlocker(Vec2.of(cx + 150, cy + 40), Vec2.of(cx - 150, cy + 40)));
+    // Wide of it, or heading straight away from it: driven as usual.
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(cx + 150, cy + 60), Vec2.of(cx - 150, cy + 60)));
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(cx + 25, cy), Vec2.of(cx + 200, cy)));
+    assertEquals(0, Navigator.closestApproach(Vec2.of(cx + 50, cy), Vec2.of(cx - 50, cy), blocker),
+        1e-9);
+  }
+
+  @Test
+  void onlyTheMostRecentObstaclesAreRemembered() throws Exception {
+    KinematicRobot robot = new KinematicRobot(Vec2.of(0, 300), 0);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    for (int i = 0; i < Config.REMEMBERED_BLOCKERS_MAX + 3; i++) {
+      robot.blocked = p -> true; // every leg stalls at once
+      nav.drive(List.of(Vec2.of(100 * i, 300)), new Navigator.Travel().detours(true));
+    }
+    assertEquals(Config.REMEMBERED_BLOCKERS_MAX, nav.rememberedBlockers().size());
+  }
 }

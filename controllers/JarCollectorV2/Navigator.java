@@ -65,6 +65,8 @@ final class Navigator {
 
   private final RobotPlatform robot;
   private final MissionStats stats;
+  /** Obstacles driven around so far, oldest first ({@link Config#REMEMBER_BLOCKERS}). */
+  private final List<Vec2[]> blockers = new ArrayList<>();
 
   Navigator(RobotPlatform robot, MissionStats stats) {
     this.robot = robot;
@@ -94,7 +96,8 @@ final class Navigator {
   RouteResult drive(List<Vec2> waypoints, Travel travel) {
     boolean clean = true;
     for (Vec2 waypoint : waypoints) {
-      DriveResult result = goTo(waypoint, travel);
+      DriveResult result = travel.detours && passesRememberedBlocker(robot.positionCm(), waypoint)
+          ? aroundRememberedBlockers(waypoint, travel) : goTo(waypoint, travel);
       if (travel.detours && Config.DETOUR_AROUND_STALLS) {
         if (result == DriveResult.STALLED) {
           result = detour(waypoint, travel, Config.DETOUR_BLOCKER_AHEAD_CM);
@@ -153,7 +156,12 @@ final class Navigator {
     Vec2[] blocker = squareAhead(stoppedAt, headingDeg, blockerAheadCm,
         Config.DETOUR_BLOCKER_SIZE_CM);
     driveSteps(-Config.MANOEUVRE_SPEED, Config.DETOUR_BACKUP_STEPS);
-    List<Vec2> legs = plannedLegs(ArenaMap.planner(List.<Vec2[]>of(blocker)), target);
+    remember(blocker);
+    List<Vec2[]> avoid = new ArrayList<>(blockers);
+    if (!avoid.contains(blocker)) {
+      avoid.add(blocker); // when remembering is off
+    }
+    List<Vec2> legs = plannedLegs(ArenaMap.planner(avoid), target);
     if (legs.isEmpty()) {
       Log.warn("no way around what stopped the robot at " + stoppedAt
           + "; skipping to the next leg");
@@ -161,6 +169,67 @@ final class Navigator {
     }
     stats.recordDetour();
     Log.info("Detour around what stopped the robot at " + stoppedAt + ": " + legs.size()
+        + " legs to " + target);
+    for (Vec2 leg : legs) {
+      DriveResult result = goTo(leg, travel);
+      if (result != DriveResult.ARRIVED) {
+        return result;
+      }
+    }
+    return DriveResult.ARRIVED;
+  }
+
+  private void remember(Vec2[] blocker) {
+    if (!Config.REMEMBER_BLOCKERS) {
+      return;
+    }
+    blockers.add(blocker);
+    if (blockers.size() > Config.REMEMBERED_BLOCKERS_MAX) {
+      blockers.remove(0);
+    }
+  }
+
+  /** Obstacles remembered so far, oldest first. */
+  List<Vec2[]> rememberedBlockers() {
+    return java.util.Collections.unmodifiableList(blockers);
+  }
+
+  /**
+   * True if driving straight from {@code from} to {@code to} would take the robot closer to a
+   * remembered obstacle than the planner's clearance, and closer than it already is (so driving
+   * away from one it has just gone round doesn't count).
+   */
+  boolean passesRememberedBlocker(Vec2 from, Vec2 to) {
+    for (Vec2[] blocker : blockers) {
+      double now = RoutePlanner.distanceToPolygon(from, blocker);
+      double closest = closestApproach(from, to, blocker);
+      if (closest < ArenaMap.CLEARANCE_CM && closest < now - 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The closest a straight drive from {@code a} to {@code b} comes to {@code polygon}. */
+  static double closestApproach(Vec2 a, Vec2 b, Vec2[] polygon) {
+    int samples = (int) Math.ceil(a.distanceTo(b) / 2.5) + 1;
+    double closest = Double.POSITIVE_INFINITY;
+    for (int k = 0; k <= samples; k++) {
+      double t = (double) k / samples;
+      closest = Math.min(closest, RoutePlanner.distanceToPolygon(
+          Vec2.of(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)), polygon));
+    }
+    return closest;
+  }
+
+  /** Drives to {@code target} on a route planned around the remembered obstacles. */
+  private DriveResult aroundRememberedBlockers(Vec2 target, Travel travel) {
+    List<Vec2> legs = plannedLegs(ArenaMap.planner(blockers), target);
+    if (legs.isEmpty()) {
+      return goTo(target, travel);
+    }
+    stats.recordDetour();
+    Log.info("Planned around " + blockers.size() + " remembered obstacle(s): " + legs.size()
         + " legs to " + target);
     for (Vec2 leg : legs) {
       DriveResult result = goTo(leg, travel);

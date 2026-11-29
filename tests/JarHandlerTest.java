@@ -610,4 +610,28 @@ class JarHandlerTest {
     assertNull(robot.heldJar);
     assertEquals(0, stats.detours());
   }
+
+  @Test
+  void anObstacleGoneRoundOnTheWayToAJarIsAvoidedOnTheWayBack() throws Exception {
+    // The same box, then the first carry leg back towards (850, 100), which runs past it.
+    KinematicRobot robot = boxBetweenTheSearchPointAndAJar(0);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    assertTrue(new JarHandler(robot, nav, stats, new Random(1)).searchAndGrab());
+    assertEquals(1, nav.rememberedBlockers().size());
+    Vec2 back = Vec2.of(850, 100);
+    assertTrue(nav.passesRememberedBlocker(robot.positionCm(), back));
+    assertEquals(Navigator.RouteResult.CLEAN,
+        nav.drive(List.of(back), new Navigator.Travel().detours(true)));
+    assertEquals(0, stats.driveStalls());
+    assertTrue(robot.positionCm().distanceTo(back) < 5, String.valueOf(robot.positionCm()));
+
+    // Without the memory, the same leg drives into the box.
+    KinematicRobot again = boxBetweenTheSearchPointAndAJar(0);
+    MissionStats stats2 = new MissionStats(again::elapsedMs);
+    assertTrue(new JarHandler(again, new Navigator(again, stats2), stats2, new Random(1))
+        .searchAndGrab());
+    new Navigator(again, stats2).drive(List.of(back), new Navigator.Travel().detours(true));
+    assertEquals(1, stats2.driveStalls());
+  }
 }
