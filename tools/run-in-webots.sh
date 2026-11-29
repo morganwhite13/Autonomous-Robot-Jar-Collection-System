@@ -127,9 +127,10 @@ for version in "${VERSIONS[@]}"; do
     for setting in "${overrides[@]}"; do
       name=${setting%%=*}
       value=${setting#*=}
-      sed -E "s/(static final [A-Za-z]+ $name = )[^;]*;/\1$value;/" "$config" > "$config.tmp"
+      # '|' as the delimiter and a fixed-string check, so values such as MAX_SPEED / 4 work.
+      sed -E "s|(static final [A-Za-z]+ $name = )[^;]*;|\1$value;|" "$config" > "$config.tmp"
       mv "$config.tmp" "$config"
-      grep -q "static final [A-Za-z]* $name = $value;" "$config" \
+      grep -qF " $name = $value;" "$config" \
         || { echo "could not set $name=$value in Config.java" >&2; exit 1; }
       echo "    $name = $value"
     done
