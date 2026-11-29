@@ -186,7 +186,7 @@ final class Mission {
       robot.setLift(Config.LIFT_DOWN);
       // Not when it fell at the pads: placement drives up to them, and the jar may be among them.
       if (carried || pickUps >= Config.PICK_UP_DROPPED_JAR_TRIES || !jars.pickUpDroppedJar()) {
-        if (!carried) {
+        if (!carried && Config.PICK_UP_DROPPED_JAR_TRIES > 0) {
           lostJars.add(fellAt);
         }
         backToSearchPoint();

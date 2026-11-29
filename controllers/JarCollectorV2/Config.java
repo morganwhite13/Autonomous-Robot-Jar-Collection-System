@@ -214,7 +214,8 @@ final class Config {
    * new: when the jar falls out on the way to the drop-off, back off, look round for it once and
    * pick it up again, up to this many times per carry, then carry on along the rest of the route.
    * In Webots a jar that slipped out half way was left on the floor; later carries pushed it along
-   * the route and the mission ended with 4 of 5. Set to 0 to leave it (v2's earlier behaviour).
+   * the route and the mission ended with 4 of 5. Set to 0 to leave it, and not look for it later
+   * either (v2's earlier behaviour).
    */
   static final int PICK_UP_DROPPED_JAR_TRIES = 1;
   /** new: how far to back off before looking for the dropped jar. */
