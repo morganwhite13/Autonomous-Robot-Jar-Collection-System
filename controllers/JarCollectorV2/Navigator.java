@@ -60,8 +60,8 @@ final class Navigator {
     }
 
     /**
-     * Limit how fast the wheel speed changes on straight legs (rad/s per second), speeding up from
-     * a standstill and slowing down before the waypoint; 0 for no limit.
+     * Limit how fast the wheel speed builds up on straight legs (rad/s per second); 0 for no
+     * limit. Legs still end with a hard stop.
      */
     Travel acceleration(double radPerS2) {
       acceleration = radPerS2;
@@ -418,14 +418,8 @@ final class Navigator {
       }
       double speed = travel.driveSpeed;
       if (travel.acceleration > 0) {
-        // Speed up by at most the limit each step, and no faster than lets the robot slow down
-        // at the same rate by the end of the leg (v^2 = 2 a d, in wheel terms).
-        double remaining = Math.max(0, length - here.distanceTo(start));
-        double stoppable = Math.sqrt(2 * travel.acceleration * remaining / Config.WHEEL_RADIUS_CM);
-        speed = Math.min(speed, Math.min(lastSpeed + travel.acceleration * dt,
-            Math.max(stoppable, Config.ARRIVAL_MIN_SPEED)));
+        speed = Math.min(speed, lastSpeed + travel.acceleration * dt); // speed up gradually
       }
-      lastSpeed = speed;
       if (watchAhead) {
         double ahead = robot.frontObstacleCm();
         if (ahead < here.distanceTo(target)) { // something is in the way before the waypoint
@@ -440,6 +434,7 @@ final class Navigator {
               / (Config.SONAR_SLOW_CM - Config.SONAR_STOP_CM), Config.SONAR_MIN_SPEED_FRACTION, 1);
         }
       }
+      lastSpeed = speed;
       // Positive error = target is to the left, so speed up the right wheel.
       robot.drive(
           clamp(speed - correction, -Config.MAX_SPEED, Config.MAX_SPEED),

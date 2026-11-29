@@ -506,7 +506,7 @@ class NavigatorTest {
   }
 
   @Test
-  void anAccelerationLimitRampsTheSpeedUpAndDownAndStillArrives() {
+  void anAccelerationLimitRampsTheSpeedUpAndStillStopsHard() {
     List<double[]> wheels = new java.util.ArrayList<>();
     KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
     Navigator nav = new Navigator(recording(model, wheels), new MissionStats(model::elapsedMs));
@@ -532,8 +532,8 @@ class NavigatorTest {
       top = Math.max(top, speeds.get(i));
     }
     assertEquals(4, top, 1e-9);
-    // Just before the end it is crawling in, not driving at full speed.
-    double last = speeds.get(speeds.size() - 2);
-    assertTrue(last < 1.5, "speed just before arriving: " + last);
+    // It drives at full speed right up to the waypoint and then stops at once.
+    assertEquals(4, speeds.get(speeds.size() - 2), 1e-9);
+    assertEquals(0, speeds.get(speeds.size() - 1), 1e-9);
   }
 }

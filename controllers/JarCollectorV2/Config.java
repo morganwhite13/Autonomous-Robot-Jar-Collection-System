@@ -54,9 +54,9 @@ final class Config {
    */
   static final double CARRY_DRIVE_SPEED = MAX_SPEED;
   /**
-   * new: how fast wheel speeds may change on straight legs while carrying a jar (rad/s per
-   * second): it speeds up gradually from a standstill and slows down before the waypoint. 0, the
-   * default, changes speed at once, like v1.
+   * new: how fast wheel speeds may build up on straight legs while carrying a jar (rad/s per
+   * second), so a leg starts gradually instead of jumping to full speed. Legs still end with a
+   * hard stop, which doesn't tip jars. 0, the default, starts at full speed at once, like v1.
    */
   static final double CARRY_ACCELERATION = 0;
   /**
@@ -65,10 +65,6 @@ final class Config {
    * default, starts the turn at CARRY_TURN_SPEED at once.
    */
   static final double CARRY_TURN_ACCELERATION = 0;
-  /** The slowest a leg with an acceleration limit creeps in to its waypoint (rad/s). */
-  static final double ARRIVAL_MIN_SPEED = 0.5;
-  /** The Pioneer 3-DX's wheel radius (Pioneer3dx proto), to turn wheel speeds into distances. */
-  static final double WHEEL_RADIUS_CM = 9.75;
   /** new: abandon a turn that hasn't converged after this many steps (v1 could loop forever). */
   static final int TURN_TIMEOUT_STEPS = 400;
 
