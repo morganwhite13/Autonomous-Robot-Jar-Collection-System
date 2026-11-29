@@ -419,4 +419,29 @@ class NavigatorTest {
     }
     assertEquals(Config.REMEMBERED_BLOCKERS_MAX, nav.rememberedBlockers().size());
   }
+
+  @Test
+  void theClosestApproachIncludesTheEndOfTheLeg() {
+    Vec2[] box = {Vec2.of(105, -5), Vec2.of(115, -5), Vec2.of(115, 5), Vec2.of(105, 5)};
+    assertEquals(5, Navigator.closestApproach(Vec2.of(0, 0), Vec2.of(100, 0), box), 1e-9);
+  }
+
+  @Test
+  void aRememberedObstacleExactlyAtTheThresholdsDoesNotCount() throws Exception {
+    KinematicRobot robot = carryLegWithBoxInTheWay();
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    nav.drive(List.of(Vec2.of(350, 144)), new Navigator.Travel().detours(true));
+    Vec2[] b = nav.rememberedBlockers().get(0);
+    double top = Math.max(b[0].y, b[2].y);
+    double left = Math.min(b[0].x, b[2].x);
+    // Passing exactly the planner's clearance away: fine.
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(left - 200, top + ArenaMap.CLEARANCE_CM),
+        Vec2.of(left + 200, top + ArenaMap.CLEARANCE_CM)));
+    // Getting exactly 1 cm closer than it already is: fine as well.
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(left + 5, top + 20),
+        Vec2.of(left + 5, top + 19)));
+    assertTrue(nav.passesRememberedBlocker(Vec2.of(left + 5, top + 20),
+        Vec2.of(left + 5, top + 18)));
+  }
 }

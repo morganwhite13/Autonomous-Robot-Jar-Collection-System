@@ -108,4 +108,11 @@ class RoutesTest {
     // Near the end: only the last waypoint.
     assertEquals(route.subList(3, 4), Routes.remainingFrom(route, Vec2.of(-700, 520)));
   }
+
+  @Test
+  void aPointAsCloseToTwoLegsResumesAfterTheEarlierOne() {
+    List<Vec2> route = List.of(Vec2.of(850, 100), Vec2.of(350, 100), Vec2.of(350, 500));
+    Vec2 here = Vec2.of(450, 200); // 100 cm from the leg along y = 100 and the one along x = 350
+    assertEquals(route.subList(1, 3), Routes.remainingFrom(route, here));
+  }
 }
