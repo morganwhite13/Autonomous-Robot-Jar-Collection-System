@@ -69,6 +69,16 @@ final class KinematicRobot implements RobotPlatform {
   int jarsToThrow = Integer.MAX_VALUE;
   /** Where thrown jars landed. They land on their side, so they can't be grabbed again. */
   final List<Vec2> thrownJars = new ArrayList<>();
+  /**
+   * If set, a held jar slips out after being carried this many steps and is left standing on the
+   * floor where the gripper was, where it can be grabbed again. Off by default.
+   */
+  int slipsAfterCarrySteps = Integer.MAX_VALUE;
+  /** How many jars may slip out that way. */
+  int jarsToSlip;
+  /** Where slipped jars were left. */
+  final List<Vec2> slippedJars = new ArrayList<>();
+  private int carriedSteps;
   double fingers = Config.FINGERS_OPEN;
   double lift = Config.LIFT_DOWN;
   /**
@@ -151,6 +161,15 @@ final class KinematicRobot implements RobotPlatform {
       jarsToThrow--;
       double h = Math.toRadians(heading);
       thrownJars.add(Vec2.of(x + TOUCH_DISTANCE_CM * Math.cos(h), y + TOUCH_DISTANCE_CM * Math.sin(h)));
+      heldJar = null;
+    }
+    carriedSteps = heldJar == null ? 0 : carriedSteps + 1;
+    if (heldJar != null && jarsToSlip > 0 && carriedSteps > slipsAfterCarrySteps) {
+      jarsToSlip--;
+      double h = Math.toRadians(heading);
+      Vec2 left = Vec2.of(x + TOUCH_DISTANCE_CM * Math.cos(h), y + TOUCH_DISTANCE_CM * Math.sin(h));
+      slippedJars.add(left);
+      jars.add(left);
       heldJar = null;
     }
     double dt = timeStepMs / 1000.0;

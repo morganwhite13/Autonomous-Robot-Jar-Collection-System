@@ -210,6 +210,15 @@ final class Config {
    * held, and stays down for good once it has fallen out; 30 steps (about 1 s) tells them apart.
    */
   static final int DROP_CONFIRM_STEPS = 30;
+  /**
+   * new: when the jar falls out on the way to the drop-off, back off, look round for it once and
+   * pick it up again, up to this many times per carry, then carry on along the rest of the route.
+   * In Webots a jar that slipped out half way was left on the floor; later carries pushed it along
+   * the route and the mission ended with 4 of 5. Set to 0 to leave it (v2's earlier behaviour).
+   */
+  static final int PICK_UP_DROPPED_JAR_TRIES = 1;
+  /** new: how far to back off before looking for the dropped jar. */
+  static final int BACKUP_AFTER_DROP_STEPS = 40;
   // ------------------------------------------------------------------ detours (new)
   /**
    * new: when a leg of a travel route stalls (not the box-clearing route, which is meant to push

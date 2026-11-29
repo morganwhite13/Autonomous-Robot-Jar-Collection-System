@@ -146,35 +146,46 @@ final class Mission {
 
   /**
    * Carries the held jar to the drop-off and places it in slot {@code jarIndex}. If the jar falls
-   * out on the way, goes back to the search point instead and returns false.
+   * out on the way, looks for it and picks it up again ({@link Config#PICK_UP_DROPPED_JAR_TRIES});
+   * failing that, goes back to the search point and returns false.
    */
   private boolean deliver(int jarIndex) {
     stats.beginPhase(PHASE_TO_DROPOFF);
-    JarHandler.GripWatch holding = jars.gripWatch();
-    Navigator.Travel carry = new Navigator.Travel().watchAhead(options.sonarWatch)
-        .turnSpeed(Config.CARRY_TURN_SPEED).detours(true).keepGoingWhile(holding);
-    boolean delivered = nav.drive(routes.searchToDropoff, carry) != Navigator.RouteResult.ABORTED;
-    if (delivered) {
-      stats.beginPhase(PHASE_PLACE);
-      delivered = jars.place(jarIndex, holding);
-    }
-    if (!Double.isNaN(holding.lowest())) {
-      Log.info(String.format(Locale.ROOT, "Lowest grip effort while carrying: %.2f",
-          holding.lowest()));
-    }
-    if (!delivered) {
+    List<Vec2> route = routes.searchToDropoff;
+    for (int pickUps = 0; ; pickUps++) {
+      JarHandler.GripWatch holding = jars.gripWatch();
+      Navigator.Travel carry = new Navigator.Travel().watchAhead(options.sonarWatch)
+          .turnSpeed(Config.CARRY_TURN_SPEED).detours(true).keepGoingWhile(holding);
+      boolean carried = nav.drive(route, carry) != Navigator.RouteResult.ABORTED;
+      boolean delivered = false;
+      if (carried) {
+        stats.beginPhase(PHASE_PLACE);
+        delivered = jars.place(jarIndex, holding);
+      }
+      if (!Double.isNaN(holding.lowest())) {
+        Log.info(String.format(Locale.ROOT, "Lowest grip effort while carrying: %.2f",
+            holding.lowest()));
+      }
+      if (delivered) {
+        stats.jarDelivered();
+        return true;
+      }
       stats.recordDroppedJar();
-      Log.warn("the jar fell out of the gripper at " + robot.positionCm()
-          + "; going back to the search point");
+      Log.warn("the jar fell out of the gripper at " + robot.positionCm());
       robot.setFingers(Config.FINGERS_OPEN);
       robot.setLift(Config.LIFT_DOWN);
-      stats.beginPhase(PHASE_TO_SEARCH);
-      nav.driveViaPlan(Routes.TO_SEARCH_POINT.get(0),
-          new Navigator.Travel().watchAhead(options.sonarWatch).detours(true));
-      return false;
+      // Not when it fell at the pads: placement drives up to them, and the jar may be among them.
+      if (carried || pickUps >= Config.PICK_UP_DROPPED_JAR_TRIES || !jars.pickUpDroppedJar()) {
+        Log.info("Going back to the search point");
+        stats.beginPhase(PHASE_TO_SEARCH);
+        nav.driveViaPlan(Routes.TO_SEARCH_POINT.get(0),
+            new Navigator.Travel().watchAhead(options.sonarWatch).detours(true));
+        return false;
+      }
+      stats.recordPickedUpJar();
+      route = Routes.remainingFrom(route, robot.positionCm());
+      Log.info("Picked the jar up again; carrying on with " + route.size() + " waypoints to go");
     }
-    stats.jarDelivered();
-    return true;
   }
 
   private void finish(int delivered) {

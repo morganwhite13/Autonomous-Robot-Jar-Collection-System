@@ -167,6 +167,32 @@ final class JarHandler {
     return best;
   }
 
+  /**
+   * After the jar fell out on the way to the drop-off: back off, turn a full circle looking for
+   * it, and approach and grab the best detection. The jar map from the jar bay is kept. True once
+   * a jar is held (the dropped one, or whichever jar was in sight).
+   */
+  boolean pickUpDroppedJar() {
+    nav.driveSteps(-Config.MANOEUVRE_SPEED, Config.BACKUP_AFTER_DROP_STEPS);
+    List<Vec2> bay = new ArrayList<>(rememberedJars);
+    stats.recordScan();
+    Detection best = scan();
+    rememberedJars.clear();
+    rememberedJars.addAll(bay);
+    if (best == null) {
+      Log.info("The dropped jar is nowhere in sight");
+      return false;
+    }
+    nav.turnTo(best.headingDeg, Config.MANOEUVRE_SPEED);
+    stats.recordApproach();
+    if (approachAndGrab()) {
+      forgetGrabbedJar();
+      return true;
+    }
+    nav.driveSteps(-Config.MANOEUVRE_SPEED, Config.BACKUP_AFTER_FAILED_APPROACH_STEPS);
+    return false;
+  }
+
   /** Jars currently remembered, nearest first is not guaranteed. */
   List<Vec2> rememberedJars() {
     return java.util.Collections.unmodifiableList(rememberedJars);

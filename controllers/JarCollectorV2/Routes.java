@@ -142,6 +142,26 @@ final class Routes {
     return Collections.unmodifiableList(path);
   }
 
+  /**
+   * What is left of {@code route} for a robot at {@code here} that left it part way (to pick up
+   * a jar it dropped): the waypoints after the leg that passes closest to it. The route's first
+   * leg starts at {@link #SEARCH_POINT}.
+   */
+  static List<Vec2> remainingFrom(List<Vec2> route, Vec2 here) {
+    int best = 0;
+    double bestDistance = Double.POSITIVE_INFINITY;
+    Vec2 from = SEARCH_POINT;
+    for (int k = 0; k < route.size(); k++) {
+      double d = RoutePlanner.pointToSegment(here, from, route.get(k));
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = k;
+      }
+      from = route.get(k);
+    }
+    return route.subList(best, route.size());
+  }
+
   /** Total length of a route when starting from {@code start}, in cm. */
   static double length(Vec2 start, List<Vec2> route) {
     double total = 0;

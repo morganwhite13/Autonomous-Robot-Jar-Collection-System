@@ -41,6 +41,7 @@ final class MissionStats {
   private int missedGrabs;
   private int obstacleStops;
   private int droppedJars;
+  private int pickedUpJars;
   private int detours;
 
   MissionStats(LongSupplier clockMs) {
@@ -90,6 +91,10 @@ final class MissionStats {
     missedGrabs++;
   }
 
+  void recordPickedUpJar() {
+    pickedUpJars++;
+  }
+
   void recordDroppedJar() {
     droppedJars++;
   }
@@ -136,6 +141,10 @@ final class MissionStats {
   }
 
   /** Legs the sonar watch cut short because something was in the way. */
+  int pickedUpJars() {
+    return pickedUpJars;
+  }
+
   int droppedJars() {
     return droppedJars;
   }
@@ -203,9 +212,10 @@ final class MissionStats {
     }
     sb.append(String.format(Locale.ROOT,
         "%nAnomalies: drive stalls=%d, drive timeouts=%d, turn timeouts=%d, failed searches=%d, "
-            + "missed grabs=%d, sonar stops=%d, dropped jars=%d, detours=%d%n",
+            + "missed grabs=%d, sonar stops=%d, dropped jars=%d (picked up again: %d), "
+            + "detours=%d%n",
         driveStalls, driveTimeouts, turnTimeouts, failedSearches, missedGrabs, obstacleStops,
-        droppedJars, detours));
+        droppedJars, pickedUpJars, detours));
     sb.append("==============================================================");
     return sb.toString();
   }

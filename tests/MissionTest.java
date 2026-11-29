@@ -254,4 +254,22 @@ class MissionTest {
       assertTrue(plain.indexOf(option) < 0, option + " logged when off:\n" + plain);
     }
   }
+
+  @Test
+  void aJarThatSlipsOutOnTheWayIsPickedUpAgainAndDelivered() {
+    // About 10 s into the first carry the jar slips out and is left standing on the floor.
+    KinematicRobot robot = robotWithJars();
+    robot.slipsAfterCarrySteps = 300;
+    robot.jarsToSlip = 1;
+    Mission mission = new Mission(robot);
+    assertEquals(5, mission.run());
+    assertEquals(1, robot.slippedJars.size());
+    assertEquals(5, robot.deliveredJars.size());
+    for (Vec2 jar : robot.deliveredJars) {
+      assertTrue(jar.x < -940 && jar.y > 590 && jar.y < 740, "jar left at " + jar);
+    }
+    assertEquals(1, mission.stats().droppedJars());
+    assertEquals(1, mission.stats().pickedUpJars());
+    assertTrue(mission.stats().report().contains("dropped jars=1 (picked up again: 1)"));
+  }
 }

@@ -94,4 +94,18 @@ class RoutesTest {
       here = next;
     }
   }
+
+  @Test
+  void aRouteLeftPartWayResumesAfterTheNearestLeg() {
+    List<Vec2> route = List.of(Vec2.of(850, 100), Vec2.of(350, 100), Vec2.of(350, 500),
+        Vec2.of(-850, 500));
+    // Still beside the first leg (from the search point): the whole route.
+    assertEquals(route, Routes.remainingFrom(route, Vec2.of(860, 80)));
+    // Half way along the second leg: on to its end, and beyond.
+    assertEquals(route.subList(1, 4), Routes.remainingFrom(route, Vec2.of(600, 110)));
+    // Beside the third leg.
+    assertEquals(route.subList(2, 4), Routes.remainingFrom(route, Vec2.of(330, 300)));
+    // Near the end: only the last waypoint.
+    assertEquals(route.subList(3, 4), Routes.remainingFrom(route, Vec2.of(-700, 520)));
+  }
 }
