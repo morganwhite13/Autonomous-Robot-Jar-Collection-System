@@ -36,10 +36,10 @@ This repository holds **two versions side by side**:
 
 | | v1 (before) | v2 (after) |
 |---|---|---|
-| **Whole mission in Webots** (real physics) | **0 of 5 jars delivered**. It aims at the floor and walls (its green test counts them), closes its gripper on nothing four times and counts each as a delivery, then gets stuck against a wall from 1204 s until the run is stopped | **All 5 delivered in 812 s** (13.5 min), with no stalls, timeouts or failed searches |
-| **18 shuffled Webots worlds** (jars moved, start nudged) | **0 of 90 jars**, while claiming 47; stuck for good in 17 of 18 | **90 of 90**, in 743-803 s. Jars tipped over in the gripper 9 times, down from 45 before v2 ramped its wheels up gently while carrying |
-| 6 of those worlds with every cardboard box moved too | 0 of 30 jars; stuck for good in 5 of 6 | **29 of 30**, in 743-790 s; one jar tipped over and fell out just short of the drop-off |
-| Whole mission on the robot model | Never finishes on any of 20 robot variants (at most 2 of 5 jars delivered): it gets stuck turning back and forth, or drifts into a wooden box and pushes against it | Delivers all 5 on all 20 variants, in 748-843 s |
+| **Whole mission in Webots** (real physics) | **0 of 5 jars delivered**. It aims at the floor and walls (its green test counts them), closes its gripper on nothing four times and counts each as a delivery, then gets stuck against a wall from 1204 s until the run is stopped | **All 5 delivered in 738 s** (12.3 min), with no stalls, timeouts or failed searches |
+| **18 shuffled Webots worlds** (jars moved, start nudged) | **0 of 90 jars**, while claiming 47; stuck for good in 17 of 18 | **89 of 90**; 17 worlds finished in 714-775 s, one ended at 4/5 with a jar that tipped over |
+| 6 of those worlds with every cardboard box moved too | 0 of 30 jars; stuck for good in 5 of 6 | **30 of 30**, in 721-839 s |
+| Whole mission on the robot model | Never finishes on any of 20 robot variants (at most 2 of 5 jars delivered): it gets stuck turning back and forth, or drifts into a wooden box and pushes against it | Delivers all 5 on all 20 variants, in 728-822 s |
 | After a failed search for jars 2-5 | Drives a 17.8 m straight line through 4 immovable wooden boxes | Returns 0.8 m to the search point |
 | Something in the way | Pushes forever | Stops short on the sonars (or notices a stall in ~4 s), then plans a way around it with A* |
 | "360°" jar scan | Covers ~271° (fixed 200 steps); 188° with wheel slip | Covers 370°, measured by the compass, with or without slip |
@@ -51,7 +51,7 @@ This repository holds **two versions side by side**:
 | No jar can be found | Retries forever | Stops after 3 attempts with a report |
 | Carrying a jar | Turns at full speed and lifts the jar 5 cm, so it flies or slips out in Webots, and the "delivery" still counts | Turns at a third of full speed with the jar 0.8 cm up; checks the grip, and notices within ~1 s if the jar falls out |
 | Routes | Hand-tuned waypoints | A*-planned carry and return routes, about 14% shorter |
-| Tests / CI | none | 203 JUnit tests covering 99% of v2's logic and catching 91% of injected bugs (mutation testing); SpotBugs clean (v1: 10 findings); GitHub Actions on JDK 11 and 21, plus v2's whole mission in Webots |
+| Tests / CI | none | 203 JUnit tests covering 99% of v2's logic and catching 90% of injected bugs (mutation testing); SpotBugs clean (v1: 10 findings); GitHub Actions on JDK 11 and 21, plus v2's whole mission in Webots |
 | Telemetry | Progress messages | Simulated-time log plus an end-of-run mission report |
 | Repo opens in Webots | No: flat layout, missing robot protos, stale `.class` built from older code | Standard Webots project layout, with reconstructed robot protos included |
 
@@ -59,9 +59,9 @@ The Webots rows come from running both controllers headless in Webots R2025a, wi
 
 ### In Webots
 
-![Animated replay at 30x speed of both controllers in Webots: v1 makes four empty trips to the drop-off and ends pinned against a wall; v2 delivers all five jars in 812 s](docs/images/webots-replay.svg)
+![Animated replay at 30x speed of both controllers in Webots: v1 makes four empty trips to the drop-off and ends pinned against a wall; v2 delivers all five jars in 738 s](docs/images/webots-replay.svg)
 
-v1 (orange) turns towards the floor and walls and makes four trips to the drop-off with an empty gripper. After a failed search it heads off along the route meant for the drop-off end, and ends up pressed against the wall at the far end of the jar bay. v2 (blue) clears the boxes, then makes five round trips and delivers every jar in 812 s. On v1's hand-tuned routes it takes 850 s. Getting there took fixes that only real physics could show, such as turning gently, carrying the jar low and ramping the wheels up gently so it stays upright in the gripper ([bugs 11-14](docs/BEFORE_AND_AFTER.md#11-full-speed-turns-threw-the-jar-out-of-the-gripper-found-in-webots), [bug 20](docs/BEFORE_AND_AFTER.md#20-a-carried-jar-tipped-over-when-a-leg-started-at-full-speed-found-in-webots)).
+v1 (orange) turns towards the floor and walls and makes four trips to the drop-off with an empty gripper. After a failed search it heads off along the route meant for the drop-off end, and ends up pressed against the wall at the far end of the jar bay. v2 (blue) clears the boxes, then makes five round trips and delivers every jar in 738 s. On v1's hand-tuned routes it takes 827 s. Getting there took fixes that only real physics could show, such as turning gently and carrying the jar low so it stays in the gripper ([bugs 11-14](docs/BEFORE_AND_AFTER.md#11-full-speed-turns-threw-the-jar-out-of-the-gripper-found-in-webots)).
 
 <details>
 <summary>v2 seen from above (GIF)</summary>
@@ -72,7 +72,7 @@ v1 (orange) turns towards the floor and walls and makes four trips to the drop-o
 
 ### On the robot model
 
-![Animated replay of v1 and v2 running the whole mission on the robot model: v1 drifts off its route while clearing boxes and pushes against a wooden box from 47 s; v2 delivers all five jars in 807 s](docs/images/mission-replay.svg)
+![Animated replay of v1 and v2 running the whole mission on the robot model: v1 drifts off its route while clearing boxes and pushes against a wooden box from 47 s; v2 delivers all five jars in 788 s](docs/images/mission-replay.svg)
 
 A replay at 30x speed, on the robot model with motor lag and wheel slip. v1 never steers on a leg, so it drifts off its route while clearing boxes. At 47 s it drives into a wooden box and, with no stall detection, pushes against it for the rest of the run. v2 delivers all five jars. Generated from the same runs as the benchmark by `tools/MissionReplay.java`.
 
@@ -277,7 +277,7 @@ WEBOTS_HOME=/usr/local/webots tools/run-tests.sh
 
 Add `--coverage` to measure line coverage of the v2 controller with JaCoCo. It's currently 99% of the logic, and 92% overall, since `WebotsPlatform` and the entry point only run inside Webots. The HTML report lands in `build/coverage/index.html`.
 
-Coverage only shows which lines ran, not whether a test would notice if they were wrong. `tools/mutation-test.sh` checks that: [PIT](https://pitest.org/) makes hundreds of small changes to v2's logic (flips a comparison, drops a call, returns a constant) and reruns the tests against each one. Currently 91% of the changes make a test fail (835 of 920); CI requires at least 90%. The rest are reviewed in [BEFORE_AND_AFTER.md](docs/BEFORE_AND_AFTER.md#how-this-was-checked-and-what-still-needs-checking).
+Coverage only shows which lines ran, not whether a test would notice if they were wrong. `tools/mutation-test.sh` checks that: [PIT](https://pitest.org/) makes hundreds of small changes to v2's logic (flips a comparison, drops a call, returns a constant) and reruns the tests against each one. Currently 90% of the changes make a test fail (820 of 907); CI requires at least 90%. The rest are reviewed in [BEFORE_AND_AFTER.md](docs/BEFORE_AND_AFTER.md#how-this-was-checked-and-what-still-needs-checking).
 
 ---
 
@@ -366,9 +366,9 @@ docs/
 ## 🔮 Future improvements
 
 ### Next, following on from v2
-1. **Jars lying on their side.** Ramping the wheels up gently while carrying made tipped jars rare (11 tips in 24 worlds, down from 54), but not impossible. v2 finds a jar that tipped over (the jar map sees it lying down too), but it can't grab it: a jar lying down sits below the bumper, so the bumper never presses. One lying end-on also crashed Webots' physics as soon as the robot turned while gripping it.
+1. **Jars lying on their side.** v2 finds a jar that tipped over (the jar map sees it lying down too), but it can't grab it: a jar lying down sits below the bumper, so the bumper never presses. One lying end-on also crashed Webots' physics as soon as the robot turned while gripping it. Jars tip most often as a carry leg starts at full speed right after a turn. Ramping the wheels up gently cut the tips by 80% on 24 worlds, but it delivered no more jars and cost 30 s, so it's [off by default](docs/BEFORE_AND_AFTER.md#tried-and-not-adopted-ramping-up-while-carrying).
 2. **Low obstacles it hasn't met yet.** v2 remembers every obstacle it has gone round and plans later legs around it. A 6 cm block, too low for the sonars and the camera, is still only found by running into it.
-3. **More worlds.** The 18 shuffled worlds found five new bugs. Worlds that differ more, such as jars packed closer together or a rearranged arena, would probably find more.
+3. **More worlds.** The 18 shuffled worlds found four new bugs. Worlds that differ more, such as jars packed closer together or a rearranged arena, would probably find more.
 4. **Without the supervisor.** Both versions read the robot's exact position from Webots. The original README claimed no GPS, so a next step is odometry plus the compass, corrected at known landmarks.
 
 ### Original roadmap
