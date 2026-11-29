@@ -634,4 +634,29 @@ class JarHandlerTest {
     new Navigator(again, stats2).drive(List.of(back), new Navigator.Travel().detours(true));
     assertEquals(1, stats2.driveStalls());
   }
+
+  @Test
+  void aMappedJarHiddenBehindARememberedObstacleIsReachedAroundIt() throws Exception {
+    // Like the 30 cm block tried in Webots: tall enough to hide the jar behind it.
+    WorldFile world = WorldFile.read(java.nio.file.Path.of("worlds/ProjectWorld2025.wbt"));
+    Vec2 jar = Vec2.of(905, -100);
+    KinematicRobot robot = new KinematicRobot(Vec2.of(885, -30), 90)
+        .withStaticObstacles(world, KinematicRobot.ROBOT_RADIUS_CM)
+        .withTallBox(Vec2.of(870, 4), 12);
+    robot.jars.add(jar);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    JarHandler handler = new JarHandler(robot, nav, stats, new Random(1));
+    handler.scan(); // seen from here, 73 cm away, so it's on the map
+    assertEquals(1, handler.rememberedJars().size());
+    // On the way to the search point the box stops the robot; it goes round and remembers it.
+    nav.drive(List.of(Routes.SEARCH_POINT), new Navigator.Travel().detours(true));
+    assertEquals(1, nav.rememberedBlockers().size());
+    nav.turnTo(robot.positionCm().bearingTo(jar), Config.MANOEUVRE_SPEED);
+    assertEquals(0, Vision.countGreen(robot.captureImage()).total(), "the box hides the jar");
+    assertTrue(handler.searchAndGrab());
+    assertEquals(jar, robot.heldJar);
+    // Reached by going round the remembered box, not by luck after a scan and a wander.
+    assertEquals(2, stats.detours());
+  }
 }

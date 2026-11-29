@@ -78,7 +78,7 @@ final class JarHandler {
           best.headingDeg, best.counts.total(), best.counts, best.counts.dominant()));
       nav.turnTo(best.headingDeg, Config.MANOEUVRE_SPEED);
       stats.recordApproach();
-      if (approachAndGrab() || approachAgainAround(rememberedJarTowards(best.headingDeg))) {
+      if (approachAndGrab() || approachAgain(rememberedJarTowards(best.headingDeg))) {
         forgetGrabbedJar();
         return true;
       }
@@ -107,12 +107,15 @@ final class JarHandler {
       Vision.SectorCounts counts = Vision.countGreen(robot.captureImage());
       if (counts.total() > Config.SCAN_MIN_GREEN_PIXELS) {
         stats.recordApproach();
-        if (approachAndGrab() || approachAgainAround(target)) {
+        if (approachAndGrab() || approachAgain(target)) {
           forgetGrabbedJar();
           return true;
         }
         Log.info("Approach failed; backing up");
         nav.driveSteps(-Config.MANOEUVRE_SPEED, Config.BACKUP_AFTER_FAILED_APPROACH_STEPS);
+      } else if (approachPastRememberedObstacles(target)) {
+        forgetGrabbedJar();
+        return true;
       } else {
         Log.info("No jar where one was remembered");
       }
@@ -128,6 +131,36 @@ final class JarHandler {
     double reach = Config.CAMERA_AHEAD_CM + 2 * Config.JAR_RADIUS_CM + 7; // bumper to jar centre
     Vec2 held = Vec2.of(here.x + reach * Math.cos(h), here.y + reach * Math.sin(h));
     rememberedJars.removeIf(jar -> jar.distanceTo(held) <= Config.JAR_MAP_FORGET_CM);
+  }
+
+  /**
+   * One more try at the jar at {@code jar} (null: it isn't on the map) after an approach failed:
+   * around what stopped the robot if something did, or else around a remembered obstacle that
+   * hid the jar. True once a jar is held.
+   */
+  private boolean approachAgain(Vec2 jar) {
+    return blockedAt != null ? approachAgainAround(jar) : approachPastRememberedObstacles(jar);
+  }
+
+  /**
+   * A remembered obstacle ({@link Config#REMEMBER_BLOCKERS}) is between the robot and the jar at
+   * {@code jar}, so it may hide the jar: drive around it to {@link Config#APPROACH_AGAIN_FROM_CM}
+   * from the jar, turn to it and approach. In Webots a 30 cm block in front of the jar bay hid the
+   * jars behind it from the search point. True once a jar is held.
+   */
+  private boolean approachPastRememberedObstacles(Vec2 jar) {
+    if (jar == null || !nav.passesRememberedBlocker(robot.positionCm(), jar)) {
+      return false;
+    }
+    Log.info("A remembered obstacle is in the way of the jar at " + jar + "; going around it");
+    Navigator.DriveResult around = nav.aroundRememberedBlockers(jar, new Navigator.Travel()
+        .keepGoingWhile(() -> robot.positionCm().distanceTo(jar) > Config.APPROACH_AGAIN_FROM_CM));
+    if (around != Navigator.DriveResult.ABORTED && around != Navigator.DriveResult.ARRIVED) {
+      return false;
+    }
+    nav.turnTo(robot.positionCm().bearingTo(jar), Config.MANOEUVRE_SPEED);
+    stats.recordApproach();
+    return approachAndGrab();
   }
 
   /**

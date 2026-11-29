@@ -90,6 +90,8 @@ final class KinematicRobot implements RobotPlatform {
   Predicate<Vec2> blocked = p -> false;
   /** Solid obstacle outlines: they block the robot (see {@link #withStaticObstacles}) and echo sonar. */
   private final List<Vec2[]> solids = new ArrayList<>();
+  /** Solids tall enough to hide a jar behind them from the camera ({@link #withTallBox}). */
+  private final List<Vec2[]> viewBlockers = new ArrayList<>();
   /** Forward speed (cm/s) the first time an obstacle stopped the robot; NaN if it never touched one. */
   double firstContactSpeedCmS = Double.NaN;
 
@@ -233,6 +235,26 @@ final class KinematicRobot implements RobotPlatform {
     return this;
   }
 
+  /** Like {@link #withBox}, but tall enough to hide jars behind it from the camera. */
+  KinematicRobot withTallBox(Vec2 center, double halfSizeCm) {
+    withBox(center, halfSizeCm);
+    viewBlockers.add(solids.get(solids.size() - 1));
+    return this;
+  }
+
+  /** True if a tall box is on the line from the camera to {@code jar}. */
+  private boolean hidden(Vec2 jar) {
+    double h = Math.toRadians(heading);
+    Vec2 camera = Vec2.of(x + Config.CAMERA_AHEAD_CM * Math.cos(h),
+        y + Config.CAMERA_AHEAD_CM * Math.sin(h));
+    for (Vec2[] box : viewBlockers) {
+      if (Navigator.closestApproach(camera, jar, box) == 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Adds a solid square box (e.g. one that has ended up somewhere unexpected). */
   KinematicRobot withBox(Vec2 center, double halfSizeCm) {
     solids.add(new Vec2[] {
@@ -337,7 +359,7 @@ final class KinematicRobot implements RobotPlatform {
     for (Vec2 jar : jars) {
       double d = Math.max(here.distanceTo(jar), 1);
       double rel = Math.toRadians(Angles.delta(heading, here.bearingTo(jar)));
-      if (Math.abs(rel) > halfFov + Math.atan(JAR_RADIUS_CM / d)) {
+      if (Math.abs(rel) > halfFov + Math.atan(JAR_RADIUS_CM / d) || hidden(jar)) {
         continue;
       }
       // Measured in Webots with a jar at known distances (26 cm to 2.3 m ahead): seen from the

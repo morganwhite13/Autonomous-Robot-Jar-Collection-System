@@ -223,7 +223,7 @@ final class Navigator {
   }
 
   /** Drives to {@code target} on a route planned around the remembered obstacles. */
-  private DriveResult aroundRememberedBlockers(Vec2 target, Travel travel) {
+  DriveResult aroundRememberedBlockers(Vec2 target, Travel travel) {
     List<Vec2> legs = plannedLegs(ArenaMap.planner(blockers), target);
     if (legs.isEmpty()) {
       return goTo(target, travel);
