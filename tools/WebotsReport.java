@@ -31,6 +31,23 @@ public class WebotsReport {
   /** A run that ends this close to where it has been for the last two minutes counts as stuck. */
   static final double STUCK_RADIUS_CM = 10;
   static final double STUCK_MIN_S = 120;
+  /** A jar that tips this close to the robot's centre counts as tipped by the robot. */
+  static final double TIP_NEAR_CM = 60;
+
+  /** One row of the observer's jar-paths.csv. */
+  static final class JarSample {
+    final double t;
+    final int jar;
+    final Vec2 position;
+    final boolean upright;
+
+    JarSample(double t, int jar, Vec2 position, boolean upright) {
+      this.t = t;
+      this.jar = jar;
+      this.position = position;
+      this.upright = upright;
+    }
+  }
 
   static final class Run {
     final String name;
@@ -39,13 +56,54 @@ public class WebotsReport {
     /** Simulated time of each point in {@link #path}, in seconds. */
     final List<Double> times;
     final List<String> log;
+    /** The observer's jar-paths.csv, or null for a run recorded before it was written. */
+    final List<JarSample> jarPaths;
 
     Run(String name, Properties result, List<Vec2> path, List<Double> times, List<String> log) {
+      this(name, result, path, times, log, null);
+    }
+
+    Run(String name, Properties result, List<Vec2> path, List<Double> times, List<String> log,
+        List<JarSample> jarPaths) {
       this.name = name;
       this.result = result;
       this.path = path;
       this.times = times;
       this.log = log;
+      this.jarPaths = jarPaths;
+    }
+
+    /**
+     * How many times a jar went from upright to tilted (past about 25 degrees, the observer's
+     * rule) within {@link #TIP_NEAR_CM} of the robot: mostly jars rocking over in the gripper.
+     * -1 if the run has no jar-paths.csv.
+     */
+    long tipsNearRobot() {
+      if (jarPaths == null) {
+        return -1;
+      }
+      java.util.Map<Integer, Boolean> upright = new java.util.HashMap<>();
+      long tips = 0;
+      for (JarSample s : jarPaths) {
+        boolean was = upright.getOrDefault(s.jar, true);
+        upright.put(s.jar, s.upright);
+        if (was && !s.upright && !path.isEmpty()
+            && s.position.distanceTo(path.get(nearestSample(s.t))) <= TIP_NEAR_CM) {
+          tips++;
+        }
+      }
+      return tips;
+    }
+
+    /** Index of the point in {@link #path} recorded nearest to {@code t}. */
+    private int nearestSample(double t) {
+      int i = Collections.binarySearch(times, t);
+      if (i >= 0) {
+        return i;
+      }
+      int after = Math.min(-i - 1, times.size() - 1);
+      int before = Math.max(after - 1, 0);
+      return Math.abs(times.get(before) - t) <= Math.abs(times.get(after) - t) ? before : after;
     }
 
     /**
@@ -145,7 +203,20 @@ public class WebotsReport {
     List<String> log = Files.exists(logFile)
         ? Files.readAllLines(logFile, StandardCharsets.ISO_8859_1)
         : Collections.emptyList();
-    return new Run(name, result, path, times, log);
+    Path jarFile = dir.resolve("jar-paths.csv");
+    List<JarSample> jarPaths = null;
+    if (Files.exists(jarFile)) {
+      jarPaths = new ArrayList<>();
+      for (String line : Files.readAllLines(jarFile, StandardCharsets.UTF_8)) {
+        String[] f = line.split(",");
+        if (f.length == 5 && !f[0].equals("t")) {
+          jarPaths.add(new JarSample(Double.parseDouble(f[0]), Integer.parseInt(f[1]),
+              Vec2.of(Double.parseDouble(f[2]), Double.parseDouble(f[3])),
+              Boolean.parseBoolean(f[4])));
+        }
+      }
+    }
+    return new Run(name, result, path, times, log, jarPaths);
   }
 
   static double distanceM(List<Vec2> path) {

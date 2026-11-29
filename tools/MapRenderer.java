@@ -242,8 +242,8 @@ public class MapRenderer {
     double y = top + 40;
     String[][] lines = {
         {"#d9480f", "none", "Phase 1: box-clearing path (v1 = v2)"},
-        {"#1c7ed6", "none", "Carry jar to drop-off (v1 = v2)"},
-        {"#7048e8", "18 12", "Return from drop-off (v1 = v2)"},
+        {"#1c7ed6", "none", "Carry jar to drop-off (v1's waypoints)"},
+        {"#7048e8", "18 12", "Return from drop-off (v1's waypoints)"},
         {"#e03131", "6 14", "v1 only: route taken after a failed search"},
     };
     for (String[] l : lines) {

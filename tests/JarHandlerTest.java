@@ -610,4 +610,136 @@ class JarHandlerTest {
     assertNull(robot.heldJar);
     assertEquals(0, stats.detours());
   }
+
+  @Test
+  void anObstacleGoneRoundOnTheWayToAJarIsAvoidedOnTheWayBack() throws Exception {
+    // The same box, then the first carry leg back towards (850, 100), which runs past it.
+    KinematicRobot robot = boxBetweenTheSearchPointAndAJar(0);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    assertTrue(new JarHandler(robot, nav, stats, new Random(1)).searchAndGrab());
+    assertEquals(1, nav.rememberedBlockers().size());
+    Vec2 back = Vec2.of(850, 100);
+    assertTrue(nav.passesRememberedBlocker(robot.positionCm(), back));
+    assertEquals(Navigator.RouteResult.CLEAN,
+        nav.drive(List.of(back), new Navigator.Travel().detours(true)));
+    assertEquals(0, stats.driveStalls());
+    assertTrue(robot.positionCm().distanceTo(back) < 5, String.valueOf(robot.positionCm()));
+
+    // Without the memory, the same leg drives into the box.
+    KinematicRobot again = boxBetweenTheSearchPointAndAJar(0);
+    MissionStats stats2 = new MissionStats(again::elapsedMs);
+    assertTrue(new JarHandler(again, new Navigator(again, stats2), stats2, new Random(1))
+        .searchAndGrab());
+    new Navigator(again, stats2).drive(List.of(back), new Navigator.Travel().detours(true));
+    assertEquals(1, stats2.driveStalls());
+  }
+
+  @Test
+  void aMappedJarHiddenBehindARememberedObstacleIsReachedAroundIt() throws Exception {
+    // Like the 30 cm block tried in Webots: tall enough to hide the jar behind it.
+    WorldFile world = WorldFile.read(java.nio.file.Path.of("worlds/ProjectWorld2025.wbt"));
+    Vec2 jar = Vec2.of(905, -100);
+    KinematicRobot robot = new KinematicRobot(Vec2.of(885, -30), 90)
+        .withStaticObstacles(world, KinematicRobot.ROBOT_RADIUS_CM)
+        .withTallBox(Vec2.of(870, 4), 12);
+    robot.jars.add(jar);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    JarHandler handler = new JarHandler(robot, nav, stats, new Random(1));
+    handler.scan(); // seen from here, 73 cm away, so it's on the map
+    assertEquals(1, handler.rememberedJars().size());
+    // On the way to the search point the box stops the robot; it goes round and remembers it.
+    nav.drive(List.of(Routes.SEARCH_POINT), new Navigator.Travel().detours(true));
+    assertEquals(1, nav.rememberedBlockers().size());
+    nav.turnTo(robot.positionCm().bearingTo(jar), Config.MANOEUVRE_SPEED);
+    assertEquals(0, Vision.countGreen(robot.captureImage()).total(), "the box hides the jar");
+    assertTrue(handler.searchAndGrab());
+    assertEquals(jar, robot.heldJar);
+    // Reached by going round the remembered box, not by luck after a scan and a wander.
+    assertEquals(2, stats.detours());
+  }
+
+  @Test
+  void pickingUpADroppedJarBacksOffFirstAndGivesUpIfNothingIsInSight() {
+    KinematicRobot robot = new KinematicRobot(Vec2.of(0, 0), 0);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    JarHandler handler = new JarHandler(robot, new Navigator(robot, stats), stats, new Random(1));
+    assertFalse(handler.pickUpDroppedJar());
+    double backed = Config.BACKUP_AFTER_DROP_STEPS * 0.032 * Config.MANOEUVRE_SPEED
+        * KinematicRobot.WHEEL_RADIUS_CM;
+    assertEquals(-backed, robot.positionCm().x, 0.5);
+    assertTrue(robot.isStopped());
+  }
+
+  @Test
+  void lookingRoundForADroppedJarKeepsTheJarBaysMap() throws Exception {
+    // The jar bay was mapped earlier; the look round here, far from it, sees the dropped jar.
+    KinematicRobot robot = new KinematicRobot(Vec2.of(0, 0), 0);
+    robot.jars.add(Vec2.of(150, 0));
+    robot.jars.add(Vec2.of(0, 150));
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    JarHandler handler = new JarHandler(robot, new Navigator(robot, stats), stats, new Random(1));
+    handler.scan();
+    List<Vec2> bay = new java.util.ArrayList<>(handler.rememberedJars());
+    assertEquals(2, bay.size());
+    robot.jars.clear();
+    Vec2 dropped = Vec2.of(-120, 10);
+    robot.jars.add(dropped);
+    stats.beginJar(1);
+    assertTrue(handler.lookAroundAndGrab());
+    assertEquals(dropped, robot.heldJar);
+    assertEquals(bay, handler.rememberedJars());
+    assertEquals(1, stats.jars().get(0).scans);
+    assertEquals(1, stats.jars().get(0).approaches);
+  }
+
+  @Test
+  void aMappedJarPickedUpByALookRoundIsForgotten() {
+    KinematicRobot robot = new KinematicRobot(Vec2.of(0, 0), 0);
+    robot.jars.add(Vec2.of(120, 0));
+    robot.jars.add(Vec2.of(0, 160));
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    JarHandler handler = new JarHandler(robot, new Navigator(robot, stats), stats, new Random(1));
+    handler.scan();
+    assertEquals(2, handler.rememberedJars().size());
+    assertTrue(handler.lookAroundAndGrab()); // grabs the nearer one, (120, 0)
+    assertEquals(Vec2.of(120, 0), robot.heldJar);
+    assertEquals(1, handler.rememberedJars().size());
+    assertTrue(handler.rememberedJars().get(0).distanceTo(Vec2.of(0, 160)) < 15);
+  }
+
+  @Test
+  void aLookRoundWhoseApproachFailsBacksOffAndReportsFailure() throws Exception {
+    // The jar is in sight, but a box between stops the approach.
+    KinematicRobot robot = boxBetweenTheSearchPointAndAJar(0);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    JarHandler handler = new JarHandler(robot, new Navigator(robot, stats), stats, new Random(1));
+    assertFalse(handler.lookAroundAndGrab());
+    assertNull(robot.heldJar);
+    assertTrue(robot.isStopped());
+    assertEquals(List.of(), handler.rememberedJars()); // what it saw here doesn't go on the map
+    // It backed off from where the box stopped it: farther from the box than the robot's radius.
+    assertTrue(RoutePlanner.distanceToPolygon(robot.positionCm(), new Vec2[] {Vec2.of(858, -8),
+        Vec2.of(882, -8), Vec2.of(882, 16), Vec2.of(858, 16)}) > KinematicRobot.ROBOT_RADIUS_CM + 5);
+  }
+
+  @Test
+  void aMappedJarThatHasGoneIsNotClaimedAfterGoingRoundToIt() throws Exception {
+    WorldFile world = WorldFile.read(java.nio.file.Path.of("worlds/ProjectWorld2025.wbt"));
+    Vec2 jar = Vec2.of(905, -100);
+    KinematicRobot robot = new KinematicRobot(Vec2.of(885, -30), 90)
+        .withStaticObstacles(world, KinematicRobot.ROBOT_RADIUS_CM)
+        .withTallBox(Vec2.of(870, 4), 12);
+    robot.jars.add(jar);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    JarHandler handler = new JarHandler(robot, nav, stats, new Random(1));
+    handler.scan();
+    nav.drive(List.of(Routes.SEARCH_POINT), new Navigator.Travel().detours(true));
+    robot.jars.clear(); // someone took it
+    assertFalse(handler.searchAndGrab());
+    assertNull(robot.heldJar);
+    assertTrue(stats.detours() >= 2, "went round to look: " + stats.detours());
+  }
 }

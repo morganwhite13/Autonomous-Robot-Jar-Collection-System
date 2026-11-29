@@ -387,4 +387,153 @@ class NavigatorTest {
     assertEquals(1, stats.driveStalls());
     assertEquals(0, stats.detours());
   }
+
+  @Test
+  void aRememberedObstacleCountsOnlyWhenTheLegWouldGetCloserToIt() throws Exception {
+    KinematicRobot robot = carryLegWithBoxInTheWay();
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    nav.drive(List.of(Vec2.of(350, 144)), new Navigator.Travel().detours(true));
+    assertEquals(1, nav.rememberedBlockers().size());
+    Vec2[] blocker = nav.rememberedBlockers().get(0);
+    double cx = (blocker[0].x + blocker[2].x) / 2;
+    double cy = (blocker[0].y + blocker[2].y) / 2;
+    // Straight through it, or past it closer than the planner's clearance: planned around.
+    assertTrue(nav.passesRememberedBlocker(Vec2.of(cx + 150, cy), Vec2.of(cx - 150, cy)));
+    assertTrue(nav.passesRememberedBlocker(Vec2.of(cx + 150, cy + 40), Vec2.of(cx - 150, cy + 40)));
+    // Wide of it, or heading straight away from it: driven as usual.
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(cx + 150, cy + 60), Vec2.of(cx - 150, cy + 60)));
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(cx + 25, cy), Vec2.of(cx + 200, cy)));
+    assertEquals(0, Navigator.closestApproach(Vec2.of(cx + 50, cy), Vec2.of(cx - 50, cy), blocker),
+        1e-9);
+  }
+
+  @Test
+  void onlyTheMostRecentObstaclesAreRemembered() throws Exception {
+    KinematicRobot robot = new KinematicRobot(Vec2.of(0, 300), 0);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    for (int i = 0; i < Config.REMEMBERED_BLOCKERS_MAX + 3; i++) {
+      robot.blocked = p -> true; // every leg stalls at once
+      nav.drive(List.of(Vec2.of(100 * i, 300)), new Navigator.Travel().detours(true));
+    }
+    assertEquals(Config.REMEMBERED_BLOCKERS_MAX, nav.rememberedBlockers().size());
+  }
+
+  @Test
+  void theClosestApproachIncludesTheEndOfTheLeg() {
+    Vec2[] box = {Vec2.of(105, -5), Vec2.of(115, -5), Vec2.of(115, 5), Vec2.of(105, 5)};
+    assertEquals(5, Navigator.closestApproach(Vec2.of(0, 0), Vec2.of(100, 0), box), 1e-9);
+  }
+
+  @Test
+  void aRememberedObstacleExactlyAtTheThresholdsDoesNotCount() throws Exception {
+    KinematicRobot robot = carryLegWithBoxInTheWay();
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    nav.drive(List.of(Vec2.of(350, 144)), new Navigator.Travel().detours(true));
+    Vec2[] b = nav.rememberedBlockers().get(0);
+    double top = Math.max(b[0].y, b[2].y);
+    double left = Math.min(b[0].x, b[2].x);
+    // Passing exactly the planner's clearance away: fine.
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(left - 200, top + ArenaMap.CLEARANCE_CM),
+        Vec2.of(left + 200, top + ArenaMap.CLEARANCE_CM)));
+    // Getting exactly 1 cm closer than it already is: fine as well.
+    assertFalse(nav.passesRememberedBlocker(Vec2.of(left + 5, top + 20),
+        Vec2.of(left + 5, top + 19)));
+    assertTrue(nav.passesRememberedBlocker(Vec2.of(left + 5, top + 20),
+        Vec2.of(left + 5, top + 18)));
+  }
+
+  /** Passes everything to {@code model}, recording each step's wheel commands as {left, right}. */
+  private static RobotPlatform recording(KinematicRobot model, List<double[]> wheels) {
+    return new RobotPlatform() {
+      public void step() { model.step(); }
+      public long elapsedMs() { return model.elapsedMs(); }
+      public int timeStepMs() { return model.timeStepMs(); }
+      public void drive(double l, double r) { wheels.add(new double[] {l, r}); model.drive(l, r); }
+      public double headingDeg() { return model.headingDeg(); }
+      public Vec2 positionCm() { return model.positionCm(); }
+      public RgbImage captureImage() { return model.captureImage(); }
+      public void setFingers(double p) { model.setFingers(p); }
+      public void setLift(double p) { model.setLift(p); }
+      public boolean jarTouched() { return model.jarTouched(); }
+      public double gripEffort() { return model.gripEffort(); }
+      public double frontObstacleCm() { return model.frontObstacleCm(); }
+    };
+  }
+
+  /** The turning speed of each recorded turn step, ignoring stops and straight driving. */
+  private static List<Double> turnSpeeds(List<double[]> wheels) {
+    List<Double> speeds = new java.util.ArrayList<>();
+    for (double[] w : wheels) {
+      if (w[0] == -w[1] && w[1] != 0) {
+        speeds.add(Math.abs(w[1]));
+      }
+    }
+    return speeds;
+  }
+
+  @Test
+  void aTurnAccelerationLimitBuildsTheTurnUpGradually() {
+    double accel = 4; // rad/s per second
+    for (boolean limited : new boolean[] {false, true}) {
+      List<double[]> wheels = new java.util.ArrayList<>();
+      KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
+      Navigator nav = new Navigator(recording(model, wheels), new MissionStats(model::elapsedMs));
+      Navigator.Travel travel = new Navigator.Travel().turnSpeed(2);
+      if (limited) {
+        travel.turnAcceleration(accel);
+      }
+      // The waypoint is behind the robot, so it turns round first.
+      assertEquals(Navigator.DriveResult.ARRIVED, nav.goTo(Vec2.of(-100, 1), travel));
+      assertTrue(model.positionCm().distanceTo(Vec2.of(-100, 1)) < 3,
+          String.valueOf(model.positionCm()));
+      List<Double> speeds = turnSpeeds(wheels);
+      double dt = model.timeStepMs() / 1000.0;
+      double top = speeds.stream().mapToDouble(Double::doubleValue).max().orElse(0);
+      assertEquals(2, top, 1e-9, "turns at the capped speed in the middle");
+      if (!limited) {
+        assertEquals(2, speeds.get(0), 1e-9, "without a limit the turn starts at full speed");
+        continue;
+      }
+      assertEquals(accel * dt, speeds.get(0), 1e-9, "the first step turns at one step's worth");
+      for (int i = 1; i < speeds.size(); i++) {
+        assertTrue(speeds.get(i) - speeds.get(i - 1) <= accel * dt + 1e-9,
+            "step " + i + " jumped from " + speeds.get(i - 1) + " to " + speeds.get(i));
+      }
+    }
+  }
+
+  @Test
+  void anAccelerationLimitRampsTheSpeedUpAndStillStopsHard() {
+    List<double[]> wheels = new java.util.ArrayList<>();
+    KinematicRobot model = new KinematicRobot(Vec2.of(0, 0), 0);
+    Navigator nav = new Navigator(recording(model, wheels), new MissionStats(model::elapsedMs));
+    double accel = 8; // rad/s per second
+    assertEquals(Navigator.DriveResult.ARRIVED, nav.goTo(Vec2.of(300, 0),
+        new Navigator.Travel().driveSpeed(4).acceleration(accel)));
+    assertTrue(model.positionCm().distanceTo(Vec2.of(300, 0)) < 3, String.valueOf(model.positionCm()));
+    List<Double> speeds = new java.util.ArrayList<>();
+    for (double[] w : wheels) {
+      speeds.add((w[0] + w[1]) / 2);
+    }
+    double dt = model.timeStepMs() / 1000.0;
+    while (speeds.get(0) == 0) {
+      speeds.remove(0); // the turn found it already facing the waypoint and stopped
+    }
+    assertEquals(accel * dt, speeds.get(0), 1e-9, "the first step speeds up by one step's worth");
+    double top = 0;
+    for (int i = 1; i < speeds.size(); i++) {
+      if (speeds.get(i) > 0) {
+        assertTrue(speeds.get(i) - Math.max(0, speeds.get(i - 1)) <= accel * dt + 1e-9,
+            "step " + i + " jumped from " + speeds.get(i - 1) + " to " + speeds.get(i));
+      }
+      top = Math.max(top, speeds.get(i));
+    }
+    assertEquals(4, top, 1e-9);
+    // It drives at full speed right up to the waypoint and then stops at once.
+    assertEquals(4, speeds.get(speeds.size() - 2), 1e-9);
+    assertEquals(0, speeds.get(speeds.size() - 1), 1e-9);
+  }
 }

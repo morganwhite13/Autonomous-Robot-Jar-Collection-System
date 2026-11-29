@@ -36,6 +36,9 @@ final class Navigator {
   static final class Travel {
     private boolean watchAhead;
     private double turnSpeed = Config.MAX_SPEED;
+    private double driveSpeed = Config.MAX_SPEED;
+    private double acceleration;
+    private double turnAcceleration;
     private boolean detours;
     private BooleanSupplier keepGoing = ALWAYS;
 
@@ -47,6 +50,30 @@ final class Navigator {
 
     Travel turnSpeed(double radPerS) {
       turnSpeed = radPerS;
+      return this;
+    }
+
+    /** Top wheel speed on straight legs (rad/s). */
+    Travel driveSpeed(double radPerS) {
+      driveSpeed = radPerS;
+      return this;
+    }
+
+    /**
+     * Limit how fast the wheel speed builds up on straight legs (rad/s per second); 0 for no
+     * limit. Legs still end with a hard stop.
+     */
+    Travel acceleration(double radPerS2) {
+      acceleration = radPerS2;
+      return this;
+    }
+
+    /**
+     * Limit how fast the wheel speed builds up at the start of each turn (rad/s per second); 0 for
+     * no limit.
+     */
+    Travel turnAcceleration(double radPerS2) {
+      turnAcceleration = radPerS2;
       return this;
     }
 
@@ -65,6 +92,8 @@ final class Navigator {
 
   private final RobotPlatform robot;
   private final MissionStats stats;
+  /** Obstacles driven around so far, oldest first ({@link Config#REMEMBER_BLOCKERS}). */
+  private final List<Vec2[]> blockers = new ArrayList<>();
 
   Navigator(RobotPlatform robot, MissionStats stats) {
     this.robot = robot;
@@ -94,7 +123,8 @@ final class Navigator {
   RouteResult drive(List<Vec2> waypoints, Travel travel) {
     boolean clean = true;
     for (Vec2 waypoint : waypoints) {
-      DriveResult result = goTo(waypoint, travel);
+      DriveResult result = travel.detours && passesRememberedBlocker(robot.positionCm(), waypoint)
+          ? aroundRememberedBlockers(waypoint, travel) : goTo(waypoint, travel);
       if (travel.detours && Config.DETOUR_AROUND_STALLS) {
         if (result == DriveResult.STALLED) {
           result = detour(waypoint, travel, Config.DETOUR_BLOCKER_AHEAD_CM);
@@ -153,7 +183,12 @@ final class Navigator {
     Vec2[] blocker = squareAhead(stoppedAt, headingDeg, blockerAheadCm,
         Config.DETOUR_BLOCKER_SIZE_CM);
     driveSteps(-Config.MANOEUVRE_SPEED, Config.DETOUR_BACKUP_STEPS);
-    List<Vec2> legs = plannedLegs(ArenaMap.planner(List.<Vec2[]>of(blocker)), target);
+    remember(blocker);
+    List<Vec2[]> avoid = new ArrayList<>(blockers);
+    if (!avoid.contains(blocker)) {
+      avoid.add(blocker); // when remembering is off
+    }
+    List<Vec2> legs = plannedLegs(ArenaMap.planner(avoid), target);
     if (legs.isEmpty()) {
       Log.warn("no way around what stopped the robot at " + stoppedAt
           + "; skipping to the next leg");
@@ -161,6 +196,67 @@ final class Navigator {
     }
     stats.recordDetour();
     Log.info("Detour around what stopped the robot at " + stoppedAt + ": " + legs.size()
+        + " legs to " + target);
+    for (Vec2 leg : legs) {
+      DriveResult result = goTo(leg, travel);
+      if (result != DriveResult.ARRIVED) {
+        return result;
+      }
+    }
+    return DriveResult.ARRIVED;
+  }
+
+  private void remember(Vec2[] blocker) {
+    if (!Config.REMEMBER_BLOCKERS) {
+      return;
+    }
+    blockers.add(blocker);
+    if (blockers.size() > Config.REMEMBERED_BLOCKERS_MAX) {
+      blockers.remove(0);
+    }
+  }
+
+  /** Obstacles remembered so far, oldest first. */
+  List<Vec2[]> rememberedBlockers() {
+    return java.util.Collections.unmodifiableList(blockers);
+  }
+
+  /**
+   * True if driving straight from {@code from} to {@code to} would take the robot closer to a
+   * remembered obstacle than the planner's clearance, and closer than it already is (so driving
+   * away from one it has just gone round doesn't count).
+   */
+  boolean passesRememberedBlocker(Vec2 from, Vec2 to) {
+    for (Vec2[] blocker : blockers) {
+      double now = RoutePlanner.distanceToPolygon(from, blocker);
+      double closest = closestApproach(from, to, blocker);
+      if (closest < ArenaMap.CLEARANCE_CM && closest < now - 1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** The closest a straight drive from {@code a} to {@code b} comes to {@code polygon}. */
+  static double closestApproach(Vec2 a, Vec2 b, Vec2[] polygon) {
+    int samples = (int) Math.ceil(a.distanceTo(b) / 2.5) + 1;
+    double closest = Double.POSITIVE_INFINITY;
+    for (int k = 0; k <= samples; k++) {
+      double t = (double) k / samples;
+      closest = Math.min(closest, RoutePlanner.distanceToPolygon(
+          Vec2.of(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y)), polygon));
+    }
+    return closest;
+  }
+
+  /** Drives to {@code target} on a route planned around the remembered obstacles. */
+  DriveResult aroundRememberedBlockers(Vec2 target, Travel travel) {
+    List<Vec2> legs = plannedLegs(ArenaMap.planner(blockers), target);
+    if (legs.isEmpty()) {
+      return goTo(target, travel);
+    }
+    stats.recordDetour();
+    Log.info("Planned around " + blockers.size() + " remembered obstacle(s): " + legs.size()
         + " legs to " + target);
     for (Vec2 leg : legs) {
       DriveResult result = goTo(leg, travel);
@@ -224,11 +320,11 @@ final class Navigator {
     if (here.distanceTo(target) < 1.0) {
       return DriveResult.ARRIVED;
     }
-    if (!turnTo(here.bearingTo(target), travel.turnSpeed, travel.keepGoing)
-        && !travel.keepGoing.getAsBoolean()) {
+    if (!turnTo(here.bearingTo(target), travel.turnSpeed, travel.turnAcceleration,
+        travel.keepGoing) && !travel.keepGoing.getAsBoolean()) {
       return DriveResult.ABORTED;
     }
-    return driveTo(target, travel.watchAhead, travel.keepGoing);
+    return driveTo(target, travel);
   }
 
   /**
@@ -236,12 +332,18 @@ final class Navigator {
    * slow-down inside {@link Config#TURN_SLOWDOWN_DEG}. Returns false on timeout.
    */
   boolean turnTo(double targetDeg, double maxSpeed) {
-    return turnTo(targetDeg, maxSpeed, ALWAYS);
+    return turnTo(targetDeg, maxSpeed, 0, ALWAYS);
   }
 
-  /** As {@link #turnTo(double, double)}; stops and returns false as soon as keepGoing fails. */
-  private boolean turnTo(double targetDeg, double maxSpeed, BooleanSupplier keepGoing) {
+  /**
+   * As {@link #turnTo(double, double)}, building the speed up at {@code acceleration} (rad/s per
+   * second, 0 for at once); stops and returns false as soon as keepGoing fails.
+   */
+  private boolean turnTo(double targetDeg, double maxSpeed, double acceleration,
+      BooleanSupplier keepGoing) {
     double minSpeed = Math.min(Config.TURN_MIN_SPEED, maxSpeed);
+    double dt = robot.timeStepMs() / 1000.0;
+    double lastSpeed = 0;
     for (int i = 0; i < Config.TURN_TIMEOUT_STEPS; i++) {
       if (!keepGoing.getAsBoolean()) {
         robot.stop();
@@ -254,6 +356,10 @@ final class Navigator {
       }
       double speed =
           clamp(maxSpeed * Math.abs(error) / Config.TURN_SLOWDOWN_DEG, minSpeed, maxSpeed);
+      if (acceleration > 0) {
+        speed = Math.min(speed, lastSpeed + acceleration * dt);
+      }
+      lastSpeed = speed;
       if (error > 0) {
         robot.drive(-speed, speed); // counter-clockwise (left)
       } else {
@@ -278,10 +384,14 @@ final class Navigator {
 
   /** As {@link #driveTo(Vec2)}; with {@code watchAhead}, also slows down and stops for echoes. */
   DriveResult driveTo(Vec2 target, boolean watchAhead) {
-    return driveTo(target, watchAhead, ALWAYS);
+    return driveTo(target, new Travel().watchAhead(watchAhead));
   }
 
-  private DriveResult driveTo(Vec2 target, boolean watchAhead, BooleanSupplier keepGoing) {
+  private DriveResult driveTo(Vec2 target, Travel travel) {
+    boolean watchAhead = travel.watchAhead;
+    BooleanSupplier keepGoing = travel.keepGoing;
+    double dt = robot.timeStepMs() / 1000.0;
+    double lastSpeed = 0;
     Vec2 start = robot.positionCm();
     double length = start.distanceTo(target);
     int timeout = Math.max(Config.DRIVE_TIMEOUT_MIN_STEPS,
@@ -306,7 +416,10 @@ final class Navigator {
         correction = clamp(error * Config.HEADING_HOLD_GAIN,
             -Config.HEADING_HOLD_MAX_CORRECTION, Config.HEADING_HOLD_MAX_CORRECTION);
       }
-      double speed = Config.MAX_SPEED;
+      double speed = travel.driveSpeed;
+      if (travel.acceleration > 0) {
+        speed = Math.min(speed, lastSpeed + travel.acceleration * dt); // speed up gradually
+      }
       if (watchAhead) {
         double ahead = robot.frontObstacleCm();
         if (ahead < here.distanceTo(target)) { // something is in the way before the waypoint
@@ -321,6 +434,7 @@ final class Navigator {
               / (Config.SONAR_SLOW_CM - Config.SONAR_STOP_CM), Config.SONAR_MIN_SPEED_FRACTION, 1);
         }
       }
+      lastSpeed = speed;
       // Positive error = target is to the left, so speed up the right wheel.
       robot.drive(
           clamp(speed - correction, -Config.MAX_SPEED, Config.MAX_SPEED),

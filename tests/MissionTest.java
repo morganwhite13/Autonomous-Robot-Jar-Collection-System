@@ -254,4 +254,75 @@ class MissionTest {
       assertTrue(plain.indexOf(option) < 0, option + " logged when off:\n" + plain);
     }
   }
+
+  @Test
+  void aJarThatSlipsOutOnTheWayIsPickedUpAgainAndDelivered() {
+    // About 10 s into the first carry the jar slips out and is left standing on the floor.
+    KinematicRobot robot = robotWithJars();
+    robot.slipsAfterCarrySteps = 300;
+    robot.jarsToSlip = 1;
+    Mission mission = new Mission(robot);
+    assertEquals(5, mission.run());
+    assertEquals(1, robot.slippedJars.size());
+    assertEquals(5, robot.deliveredJars.size());
+    for (Vec2 jar : robot.deliveredJars) {
+      assertTrue(jar.x < -940 && jar.y > 590 && jar.y < 740, "jar left at " + jar);
+    }
+    assertEquals(1, mission.stats().droppedJars());
+    assertEquals(1, mission.stats().pickedUpJars());
+    assertTrue(mission.stats().report().contains("dropped jars=1 (picked up again: 1)"));
+  }
+
+  @Test
+  void aJarLostOnTheWayIsLookedForWhereItFellOnceTheBayIsEmpty() {
+    // It slips out 29 s into the first carry, far from the jar bay, and is out of sight for
+    // about 100 s (rolling away), so the immediate look round finds nothing.
+    KinematicRobot robot = robotWithJars().withStepLimit(2_000_000);
+    robot.slipsAfterCarrySteps = 900;
+    robot.jarsToSlip = 1;
+    robot.slippedJarAppearsAfterSteps = 3000;
+    StringBuilder log = new StringBuilder();
+    Log.useSink(line -> log.append(line).append('\n'));
+    Mission mission = new Mission(robot);
+    int delivered = mission.run();
+    Log.useSink(line -> { });
+    assertEquals(5, delivered, log.toString());
+    assertEquals(5, robot.deliveredJars.size());
+    assertEquals(1, mission.stats().droppedJars());
+    assertEquals(0, mission.stats().pickedUpJars());
+    assertTrue(log.indexOf("looking for the jar lost at") >= 0);
+  }
+
+  @Test
+  void aLostJarThatNeverTurnsUpLeavesTheRobotBackAtTheSearchPoint() {
+    KinematicRobot robot = robotWithJars().withStepLimit(2_000_000);
+    robot.slipsAfterCarrySteps = 900;
+    robot.jarsToSlip = 1;
+    robot.slippedJarAppearsAfterSteps = Integer.MAX_VALUE; // rolled out of reach for good
+    StringBuilder log = new StringBuilder();
+    Log.useSink(line -> log.append(line).append('\n'));
+    Mission mission = new Mission(robot);
+    int delivered = mission.run();
+    Log.useSink(line -> { });
+    assertEquals(4, delivered);
+    assertTrue(log.indexOf("It isn't there either") >= 0, log.toString());
+    // It went back and searched the jar bay again rather than staying where the jar was lost.
+    assertEquals(Config.MAX_CONSECUTIVE_FAILED_SEARCHES, mission.stats().failedSearches());
+    assertTrue(robot.positionCm().distanceTo(Routes.SEARCH_POINT) < 150, "ended at "
+        + robot.positionCm());
+    // ...on a planned route: straight back would have run into the wooden boxes.
+    assertEquals(0, mission.stats().driveStalls());
+  }
+
+  @Test
+  void aJarIsPickedUpAgainOnlyOncePerCarry() {
+    // It slips out twice on the same carry: picked up after the first, left after the second.
+    KinematicRobot robot = robotWithJars().withStepLimit(2_000_000);
+    robot.slipsAfterCarrySteps = 300;
+    robot.jarsToSlip = 2;
+    Mission mission = new Mission(robot);
+    assertEquals(5, mission.run());
+    assertEquals(2, mission.stats().droppedJars());
+    assertEquals(1, mission.stats().pickedUpJars());
+  }
 }

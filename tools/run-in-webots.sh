@@ -14,6 +14,7 @@
 #                          demo video (needs a display; same observer, same results)
 #          --seed N        shuffle the jars and nudge the robot's start pose (tools/WorldShuffle.java);
 #                          0, the default, is the world as it is
+#          --shuffle-boxes with --seed: also nudge and turn every cardboard box a little
 #          --out DIR       where to put the runs (default build/webots-run); docs/ is only updated
 #                          for the default folder and seed 0
 #          --port N        Webots' controller port (default 1234). Give each copy its own when
@@ -40,6 +41,7 @@ LIMIT=3600
 DRY_RUN=0
 WATCH=0
 SEED=0
+BOXES=""
 PORT=1234
 RUN_ROOT="build/webots-run"
 SETTINGS=()
@@ -49,6 +51,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --limit) LIMIT="$2"; shift 2 ;;
     --seed) SEED="$2"; shift 2 ;;
+    --shuffle-boxes) BOXES="--boxes"; shift ;;
     --out) RUN_ROOT="$2"; shift 2 ;;
     --port) PORT="$2"; shift 2 ;;
     --set) SETTINGS+=("$2"); shift 2 ;;
@@ -124,9 +127,10 @@ for version in "${VERSIONS[@]}"; do
     for setting in "${overrides[@]}"; do
       name=${setting%%=*}
       value=${setting#*=}
-      sed -E "s/(static final [A-Za-z]+ $name = )[^;]*;/\1$value;/" "$config" > "$config.tmp"
+      # '|' as the delimiter and a fixed-string check, so values such as MAX_SPEED / 4 work.
+      sed -E "s|(static final [A-Za-z]+ $name = )[^;]*;|\1$value;|" "$config" > "$config.tmp"
       mv "$config.tmp" "$config"
-      grep -q "static final [A-Za-z]* $name = $value;" "$config" \
+      grep -qF " $name = $value;" "$config" \
         || { echo "could not set $name=$value in Config.java" >&2; exit 1; }
       echo "    $name = $value"
     done
@@ -154,7 +158,7 @@ for version in "${VERSIONS[@]}"; do
       print "}"
     }' "worlds/$world" > "$dir/worlds/$world"
   if [ "$SEED" != 0 ]; then
-    java -cp "$TOOLS" WorldShuffle "$dir/worlds/$world" "$SEED" | sed 's/^/    /'
+    java -cp "$TOOLS" WorldShuffle "$dir/worlds/$world" "$SEED" $BOXES | sed 's/^/    /'
   fi
   if [ -n "$FRAMES" ]; then
     # A camera 15 m above the middle of the northern part of the arena (the part the mission

@@ -47,6 +47,30 @@ final class Config {
    * straight at full speed and stopping hard both keep it too. Set to MAX_SPEED for v1 behaviour.
    */
   static final double CARRY_TURN_SPEED = MAX_SPEED / 3;
+  /**
+   * new: top wheel speed on straight legs while carrying a jar. MAX_SPEED (v1's) keeps the carry
+   * as fast as before; jars rock in the fingers at that speed, which Webots runs can test by
+   * setting this lower (tools/run-in-webots.sh --set).
+   */
+  static final double CARRY_DRIVE_SPEED = MAX_SPEED;
+  /**
+   * experiment, off: how fast wheel speeds may build up on straight legs while carrying a jar
+   * (rad/s per second); 8 reaches MAX_SPEED in about 0.6 s instead of in one step. Legs still end
+   * with a hard stop, which in Webots never tipped a jar. In Webots, about half the times a
+   * carried jar tipped over came as a leg started at full speed right after a turn. With 8 here
+   * and CARRY_TURN_ACCELERATION = 4, jars tipped 11 times instead of 54 across 24 shuffled
+   * worlds, but no more jars were delivered (23 of 24 worlds either way), missions took about
+   * 30 s longer, and the original world lost a jar in CI. 0, the default, starts at full speed
+   * at once, like v1. Try it with tools/run-in-webots.sh --set CARRY_ACCELERATION=8.
+   */
+  static final double CARRY_ACCELERATION = 0;
+  /**
+   * experiment, off: how fast wheel speeds may build up at the start of a route turn while
+   * carrying a jar (rad/s per second); 4 reaches CARRY_TURN_SPEED in about 0.4 s. The end of a
+   * turn already slows down inside TURN_SLOWDOWN_DEG. 0, the default, starts the turn at
+   * CARRY_TURN_SPEED at once. See CARRY_ACCELERATION.
+   */
+  static final double CARRY_TURN_ACCELERATION = 0;
   /** new: abandon a turn that hasn't converged after this many steps (v1 could loop forever). */
   static final int TURN_TIMEOUT_STEPS = 400;
 
@@ -210,6 +234,23 @@ final class Config {
    * held, and stays down for good once it has fallen out; 30 steps (about 1 s) tells them apart.
    */
   static final int DROP_CONFIRM_STEPS = 30;
+  /**
+   * new: when the jar falls out on the way to the drop-off, back off, look round for it once and
+   * pick it up again, up to this many times per carry, then carry on along the rest of the route.
+   * In Webots a jar that slipped out half way was left on the floor; later carries pushed it along
+   * the route and the mission ended with 4 of 5. Set to 0 to leave it, and not look for it later
+   * either (v2's earlier behaviour).
+   */
+  static final int PICK_UP_DROPPED_JAR_TRIES = 1;
+  /** new: how far to back off before looking for the dropped jar. */
+  static final int BACKUP_AFTER_DROP_STEPS = 40;
+  /**
+   * new: a dropped jar that wasn't found straight away (in Webots one tipped over and rolled 2.4 m)
+   * is looked for again once the jar bay is empty: v2 follows the carry route to this close to
+   * where it was lost and looks round there. In Webots, looking from 1 m short of the spot left
+   * the jar, which had come to rest 1.1 m from it on the far side, out of sight.
+   */
+  static final double LOOK_FOR_LOST_JAR_FROM_CM = 25;
   // ------------------------------------------------------------------ detours (new)
   /**
    * new: when a leg of a travel route stalls (not the box-clearing route, which is meant to push
@@ -225,6 +266,16 @@ final class Config {
   static final int DETOUR_BACKUP_STEPS = 25;
   /** new: how far from the robot (or a waypoint near a wall) to look for open floor to plan from. */
   static final double DETOUR_FIND_FREE_CM = 80;
+  /**
+   * new: remember each obstacle v2 has driven around (the square assumed after a stall, a sonar
+   * stop or a blocked approach). Later legs that would pass it are planned around it up front,
+   * instead of driving into it again. In Webots a 6 cm block, too low for the sonars, stopped an
+   * approach; v2 went round it to the jar, then the carry route ran back over it and the robot
+   * got caught on it. Set to false to forget each obstacle once past it.
+   */
+  static final boolean REMEMBER_BLOCKERS = true;
+  /** new: how many obstacles to remember; the oldest is forgotten first. */
+  static final int REMEMBERED_BLOCKERS_MAX = 8;
   // ------------------------------------------------------------------ camera geometry (new)
   /**
    * new: where the camera is, for estimating how far away a jar is from the lowest row it shows

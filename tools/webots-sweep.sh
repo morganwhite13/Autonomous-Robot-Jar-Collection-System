@@ -10,6 +10,7 @@
 #          --limit S     simulated-time limit per run (default 1800)
 #          --publish     also copy the report to docs/webots-sweep.md
 #          --set N=V     passed on to tools/run-in-webots.sh (change a v2 setting; repeatable)
+#          --shuffle-boxes  also nudge and turn every cardboard box (same jars and start per seed)
 #          --out DIR     where to put the runs (default build/webots-sweep)
 #
 # Each seed's runs go to build/webots-sweep/seed-<n>/ (as tools/run-in-webots.sh lays them out)
@@ -24,6 +25,7 @@ LIMIT=1800
 PUBLISH=0
 OUT=build/webots-sweep
 SETS=""
+REPORT_FLAGS=""
 VERSIONS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -32,6 +34,7 @@ while [ $# -gt 0 ]; do
     --limit) LIMIT="$2"; shift 2 ;;
     --publish) PUBLISH=1; shift ;;
     --set) SETS="$SETS --set $2"; shift 2 ;;
+    --shuffle-boxes) SETS="$SETS --shuffle-boxes"; REPORT_FLAGS="--boxes"; shift ;;
     --out) OUT="$2"; shift 2 ;;
     v1|v2|v2-hand-tuned) VERSIONS+=("$1"); shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -55,7 +58,9 @@ TOOLS="$OUT/tools"
 rm -rf "$TOOLS" && mkdir -p "$TOOLS"
 javac --release 11 -nowarn -d "$TOOLS" controllers/JarCollectorV2/{Vec2,Angles}.java \
   tools/WebotsReport.java tools/WebotsSweepReport.java
-java -cp "$TOOLS" WebotsSweepReport "$OUT" "$first" "$last" "$LIMIT" "${VERSIONS[@]}" > "$OUT/report.md"
+# shellcheck disable=SC2086 # REPORT_FLAGS is empty or one word
+java -cp "$TOOLS" WebotsSweepReport $REPORT_FLAGS "$OUT" "$first" "$last" "$LIMIT" "${VERSIONS[@]}" \
+  > "$OUT/report.md"
 cat "$OUT/report.md"
 if [ "$PUBLISH" = 1 ]; then
   cp "$OUT/report.md" docs/webots-sweep.md

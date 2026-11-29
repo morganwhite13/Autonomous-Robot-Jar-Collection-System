@@ -1,3 +1,4 @@
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
@@ -52,6 +53,8 @@ final class Mission {
   }
 
   private final Options options;
+  /** Where jars fell out on the way and weren't found straight away, oldest first. */
+  private final List<Vec2> lostJars = new ArrayList<>();
 
   Mission(RobotPlatform robot) {
     this(robot, new Options());
@@ -99,7 +102,13 @@ final class Mission {
       goToSearchPoint(atDropoff);
       atDropoff = false;
 
-      if (!searchAndGrab()) {
+      boolean holding = searchAndGrab();
+      List<Vec2> carryRoute = routes.searchToDropoff;
+      if (!holding && fetchLostJar()) {
+        holding = true;
+        carryRoute = Routes.remainingFrom(routes.searchToDropoff, robot.positionCm());
+      }
+      if (!holding) {
         failedInARow++;
         Log.warn("search failed (" + failedInARow + " in a row)");
         if (failedInARow >= Config.MAX_CONSECUTIVE_FAILED_SEARCHES) {
@@ -110,7 +119,7 @@ final class Mission {
       }
       failedInARow = 0;
 
-      if (!deliver(delivered)) {
+      if (!deliver(delivered, carryRoute)) {
         continue; // dropped on the way: back at the search point for another try
       }
       atDropoff = true;
@@ -146,35 +155,79 @@ final class Mission {
 
   /**
    * Carries the held jar to the drop-off and places it in slot {@code jarIndex}. If the jar falls
-   * out on the way, goes back to the search point instead and returns false.
+   * out on the way, looks for it and picks it up again ({@link Config#PICK_UP_DROPPED_JAR_TRIES});
+   * failing that, goes back to the search point and returns false.
    */
-  private boolean deliver(int jarIndex) {
+  private boolean deliver(int jarIndex, List<Vec2> carryRoute) {
     stats.beginPhase(PHASE_TO_DROPOFF);
-    JarHandler.GripWatch holding = jars.gripWatch();
-    Navigator.Travel carry = new Navigator.Travel().watchAhead(options.sonarWatch)
-        .turnSpeed(Config.CARRY_TURN_SPEED).detours(true).keepGoingWhile(holding);
-    boolean delivered = nav.drive(routes.searchToDropoff, carry) != Navigator.RouteResult.ABORTED;
-    if (delivered) {
-      stats.beginPhase(PHASE_PLACE);
-      delivered = jars.place(jarIndex, holding);
-    }
-    if (!Double.isNaN(holding.lowest())) {
-      Log.info(String.format(Locale.ROOT, "Lowest grip effort while carrying: %.2f",
-          holding.lowest()));
-    }
-    if (!delivered) {
+    List<Vec2> route = carryRoute;
+    for (int pickUps = 0; ; pickUps++) {
+      JarHandler.GripWatch holding = jars.gripWatch();
+      Navigator.Travel carry = new Navigator.Travel().watchAhead(options.sonarWatch)
+          .turnSpeed(Config.CARRY_TURN_SPEED).driveSpeed(Config.CARRY_DRIVE_SPEED)
+          .acceleration(Config.CARRY_ACCELERATION)
+          .turnAcceleration(Config.CARRY_TURN_ACCELERATION).detours(true)
+          .keepGoingWhile(holding);
+      boolean carried = nav.drive(route, carry) != Navigator.RouteResult.ABORTED;
+      boolean delivered = false;
+      if (carried) {
+        stats.beginPhase(PHASE_PLACE);
+        delivered = jars.place(jarIndex, holding);
+      }
+      if (!Double.isNaN(holding.lowest())) {
+        Log.info(String.format(Locale.ROOT, "Lowest grip effort while carrying: %.2f",
+            holding.lowest()));
+      }
+      if (delivered) {
+        stats.jarDelivered();
+        return true;
+      }
       stats.recordDroppedJar();
-      Log.warn("the jar fell out of the gripper at " + robot.positionCm()
-          + "; going back to the search point");
+      Vec2 fellAt = robot.positionCm();
+      Log.warn("the jar fell out of the gripper at " + fellAt);
       robot.setFingers(Config.FINGERS_OPEN);
       robot.setLift(Config.LIFT_DOWN);
-      stats.beginPhase(PHASE_TO_SEARCH);
-      nav.driveViaPlan(Routes.TO_SEARCH_POINT.get(0),
-          new Navigator.Travel().watchAhead(options.sonarWatch).detours(true));
+      // Not when it fell at the pads: placement drives up to them, and the jar may be among them.
+      if (carried || pickUps >= Config.PICK_UP_DROPPED_JAR_TRIES || !jars.pickUpDroppedJar()) {
+        if (!carried && Config.PICK_UP_DROPPED_JAR_TRIES > 0) {
+          lostJars.add(fellAt);
+        }
+        backToSearchPoint();
+        return false;
+      }
+      stats.recordPickedUpJar();
+      route = Routes.remainingFrom(route, robot.positionCm());
+      Log.info("Picked the jar up again; carrying on with " + route.size() + " waypoints to go");
+    }
+  }
+
+  private void backToSearchPoint() {
+    Log.info("Going back to the search point");
+    stats.beginPhase(PHASE_TO_SEARCH);
+    nav.driveViaPlan(Routes.TO_SEARCH_POINT.get(0),
+        new Navigator.Travel().watchAhead(options.sonarWatch).detours(true));
+  }
+
+  /**
+   * The jar bay looked empty, but a jar was lost on the way earlier: follow the carry route (known
+   * to be clear) to near where it was lost, and look round there. True once a jar is held; if
+   * not, the robot goes back to the search point.
+   */
+  private boolean fetchLostJar() {
+    if (lostJars.isEmpty()) {
       return false;
     }
-    stats.jarDelivered();
-    return true;
+    Vec2 spot = lostJars.remove(0);
+    Log.info("Nothing found in the jar bay; looking for the jar lost at " + spot);
+    nav.drive(Routes.remainingFrom(routes.searchToDropoff, robot.positionCm()),
+        new Navigator.Travel().watchAhead(options.sonarWatch).detours(true).keepGoingWhile(
+            () -> robot.positionCm().distanceTo(spot) > Config.LOOK_FOR_LOST_JAR_FROM_CM));
+    if (jars.lookAroundAndGrab()) {
+      return true;
+    }
+    Log.info("It isn't there either");
+    backToSearchPoint();
+    return false;
   }
 
   private void finish(int delivered) {
