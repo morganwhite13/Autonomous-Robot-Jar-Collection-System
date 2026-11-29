@@ -723,4 +723,23 @@ class JarHandlerTest {
     assertTrue(RoutePlanner.distanceToPolygon(robot.positionCm(), new Vec2[] {Vec2.of(858, -8),
         Vec2.of(882, -8), Vec2.of(882, 16), Vec2.of(858, 16)}) > KinematicRobot.ROBOT_RADIUS_CM + 5);
   }
+
+  @Test
+  void aMappedJarThatHasGoneIsNotClaimedAfterGoingRoundToIt() throws Exception {
+    WorldFile world = WorldFile.read(java.nio.file.Path.of("worlds/ProjectWorld2025.wbt"));
+    Vec2 jar = Vec2.of(905, -100);
+    KinematicRobot robot = new KinematicRobot(Vec2.of(885, -30), 90)
+        .withStaticObstacles(world, KinematicRobot.ROBOT_RADIUS_CM)
+        .withTallBox(Vec2.of(870, 4), 12);
+    robot.jars.add(jar);
+    MissionStats stats = new MissionStats(robot::elapsedMs);
+    Navigator nav = new Navigator(robot, stats);
+    JarHandler handler = new JarHandler(robot, nav, stats, new Random(1));
+    handler.scan();
+    nav.drive(List.of(Routes.SEARCH_POINT), new Navigator.Travel().detours(true));
+    robot.jars.clear(); // someone took it
+    assertFalse(handler.searchAndGrab());
+    assertNull(robot.heldJar);
+    assertTrue(stats.detours() >= 2, "went round to look: " + stats.detours());
+  }
 }
